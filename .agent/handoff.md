@@ -1,5 +1,23 @@
 # Handoff
 
+## 2026-12-03: rules by business type (branch `feat/business-type-rules`, not merged)
+
+Design and build note: `docs/superpowers/specs/2026-12-03-business-type-rules-design.md`. No migration.
+
+**What changed**
+- `packages/domain/src/packs/type-rules.ts`: sector rules for six business types (clinic, air-con contractor, bakery, restaurant, car workshop, laundry or repair), only what the type's main pack does not already say. `pack_id` `type-<type id>`.
+- `resolveRules` adds them after pack rules, for agents with packs only; `loadCore` reads `organization.business_type`. Overrides (switch off, edit) use `app.knowledge_rule` as for pack rules; publish freezes them; restore rebuilds their overrides.
+- Knowledge core read returns `typeRules`; the agent page lists them under Rules with the tag "For your business type".
+
+**Verified (2026-12-03, local database)**
+- `tests/domain/type-rules.test.ts` 3 of 3; `tests/api/knowledge-core.test.ts` new test (listed, refused unknown id, switched off, frozen, restored, none without packs). Full checks: see the pull request.
+
+**Not verified**
+- Paid 48-case gates not re-run (owner not asked yet). Wording not reviewed by the owner or a native BM speaker. No model turn has used an overlay rule.
+
+**Next**
+- Owner: review the six overlays' wording; decide on the paid gates.
+
 ## 2026-12-02: merges #94 to #101, staging migrated and rebuilt, Valkey on a volume
 
 **What changed**

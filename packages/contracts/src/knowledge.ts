@@ -237,6 +237,13 @@ export type CatalogueRow = {
 export type KnowledgeCore = {
   revision: number;
   packs: string[];
+  // Rules for the workspace's business type (an agent with packs only); they
+  // behave like pack default rules, keyed by `packId` (`type-<type id>`).
+  typeRules?: {
+    packId: string;
+    type: string;
+    rules: { id: string; kind: z.infer<typeof ruleKind>; text: { en: string; ms: string } }[];
+  } | null;
   facts: KnowledgeFact[];
   rules: KnowledgeRule[];
   catalogue: { total: number; drafts: number; rows: CatalogueRow[] };
