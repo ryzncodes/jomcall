@@ -67,15 +67,21 @@ services:
       - redis
 
   # Message bus between LiveKit and its SIP service. Valkey (BSD-3-Clause),
-  # v8.1. Nothing is kept on disk: it holds only live call state.
+  # v8.1. Besides live room and call state it holds the SIP inbound trunk
+  # (every phone number and the carrier's address ranges) and the dispatch
+  # rule, which LiveKit keeps nowhere else. An append-only file on the
+  # redis-data volume keeps them across restarts and container recreation;
+  # only `docker compose down -v` or a new server loses them (then run
+  # scripts/hosted/sip-apply.ts, RUNBOOK step 11). The data is a few
+  # kilobytes; everysec means at most one second of writes is lost on a crash.
   redis:
     <<: *hardening
     image: docker.io/valkey/valkey@sha256:2602ace2be6569bc2bbb06f873776516ab9089821525be34f4305c67eb9db02a
-    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+    command: ["valkey-server", "--save", "", "--appendonly", "yes", "--appendfsync", "everysec"]
     user: "999:1000"
     read_only: true
-    tmpfs:
-      - /data
+    volumes:
+      - redis-data:/data
     ports:
       - "127.0.0.1:6379:6379/tcp"
     networks:
@@ -206,5 +212,6 @@ networks:
 volumes:
   caddy-data: {}
   caddy-config: {}
+  redis-data: {}
   voice-cache: {}
   voice-stages: {}

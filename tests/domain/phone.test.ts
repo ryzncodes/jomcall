@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { toE164 } from "../../packages/domain/src/phone/numbers.ts";
 import { isAffirmative } from "../../packages/domain/src/phone/readback.ts";
 import { livekitSipConfig } from "../../packages/domain/src/phone/sip-config.ts";
-import { ensureSipConfig, type SipApi } from "../../packages/domain/src/phone/sip-apply.ts";
+import { describeSipConfig, ensureSipConfig, type SipApi } from "../../packages/domain/src/phone/sip-apply.ts";
 import {
   telephonyConfig,
   telephonyReadiness,
@@ -61,12 +61,12 @@ test("telephony is off by default and names what is missing, never a value", () 
 });
 
 function fakeSip() {
-  const trunks: { sipTrunkId: string; name: string; numbers: string[]; allowed: string[] }[] = [];
+  const trunks: { sipTrunkId: string; name: string; numbers: string[]; allowed: string[]; allowedAddresses: string[] }[] = [];
   const rules: { sipDispatchRuleId: string; trunkIds: string[]; rule: unknown; opts: any }[] = [];
   const api: SipApi = {
     listSipInboundTrunk: async () => trunks,
     createSipInboundTrunk: async (name, numbers, opts) => {
-      const t = { sipTrunkId: "ST_" + (trunks.length + 1), name, numbers, allowed: opts.allowedAddresses };
+      const t = { sipTrunkId: "ST_" + (trunks.length + 1), name, numbers, allowed: opts.allowedAddresses, allowedAddresses: opts.allowedAddresses };
       trunks.push(t);
       return t;
     },
@@ -118,6 +118,78 @@ test("a trunk of ours with other numbers is never changed, and an open trunk is 
     ensureSipConfig(fakeSip().api, { numbers: ["+60312345678"], allowedAddresses: [] }, room),
     /TRUNK_NEEDS_ADDRESSES_OR_USERNAME/,
   );
+});
+
+test("repeat runs with numbers in another order or repeated create nothing", async () => {
+  const f = fakeSip();
+  const allowed = ["203.0.113.8/30"];
+  await ensureSipConfig(f.api, { numbers: ["+60387654321", "+60312345678"], allowedAddresses: allowed }, room);
+  assert.deepEqual(f.trunks[0].numbers, ["+60312345678", "+60387654321"]);
+  for (const numbers of [
+    ["+60312345678", "+60387654321"],
+    ["+60387654321", "+60312345678"],
+    ["+60387654321", "+60312345678", "+60387654321"],
+  ]) {
+    const again = await ensureSipConfig(f.api, { numbers, allowedAddresses: allowed }, room);
+    assert.deepEqual(again, { trunkId: "ST_1", ruleId: "SDR_1", created: { trunk: false, rule: false } });
+  }
+  assert.equal(f.trunks.length, 1);
+  assert.equal(f.rules.length, 1);
+});
+
+test("a trunk grown by phone-provision is found for any of its numbers and never changed", async () => {
+  const f = fakeSip();
+  const allowed = ["203.0.113.8/30"];
+  await ensureSipConfig(f.api, { numbers: ["+60312345678"], allowedAddresses: allowed }, room);
+  // phone-provision adds a second number to the same trunk.
+  f.trunks[0].numbers = ["+60312345678", "+60387654321"];
+  const subset = await ensureSipConfig(f.api, { numbers: ["+60387654321"], allowedAddresses: allowed }, room);
+  assert.deepEqual(subset.created, { trunk: false, rule: false });
+  // The rule is lost on its own: it comes back on the grown trunk.
+  f.rules.length = 0;
+  const rule = await ensureSipConfig(f.api, { numbers: ["+60312345678"], allowedAddresses: allowed }, room);
+  assert.deepEqual(rule, { trunkId: "ST_1", ruleId: "SDR_1", created: { trunk: false, rule: true } });
+  assert.deepEqual(f.trunks[0].numbers, ["+60312345678", "+60387654321"]);
+  // A number the trunk lacks is still refused, not added.
+  await assert.rejects(
+    ensureSipConfig(f.api, { numbers: ["+60312345678", "+60355550000"], allowedAddresses: allowed }, room),
+    /TRUNK_NUMBERS_DIFFER/,
+  );
+  assert.equal(f.trunks.length, 1);
+  assert.deepEqual(f.trunks[0].numbers, ["+60312345678", "+60387654321"]);
+});
+
+test("after the message bus loses everything, the listed numbers rebuild one trunk and one rule", async () => {
+  const f = fakeSip();
+  const allowed = ["203.0.113.8/30", "198.51.100.0/24"];
+  await ensureSipConfig(f.api, { numbers: ["+60312345678"], allowedAddresses: allowed }, room);
+  f.trunks[0].numbers = ["+60387654321", "+60312345678"];
+  const before = await describeSipConfig(f.api);
+  assert.deepEqual(before, {
+    trunks: [{ id: "ST_1", numbers: ["+60312345678", "+60387654321"], allowedAddresses: ["198.51.100.0/24", "203.0.113.8/30"] }],
+    rules: [{ id: "SDR_1", trunkIds: ["ST_1"] }],
+  });
+  f.trunks.length = 0;
+  f.rules.length = 0;
+  assert.deepEqual(await describeSipConfig(f.api), { trunks: [], rules: [] });
+  const t = before.trunks[0];
+  const rebuilt = await ensureSipConfig(f.api, { numbers: t.numbers, allowedAddresses: t.allowedAddresses }, room);
+  assert.deepEqual(rebuilt.created, { trunk: true, rule: true });
+  const again = await ensureSipConfig(f.api, { numbers: t.numbers, allowedAddresses: t.allowedAddresses }, room);
+  assert.deepEqual(again.created, { trunk: false, rule: false });
+  assert.equal(f.trunks.length, 1);
+  assert.equal(f.rules.length, 1);
+  assert.deepEqual((await describeSipConfig(f.api)).trunks[0].numbers, t.numbers);
+});
+
+test("the listing leaves out trunks and rules that are not JomCall's", async () => {
+  const f = fakeSip();
+  await f.api.createSipInboundTrunk("someone-else", ["+60311112222"], { allowedAddresses: ["192.0.2.1/32"] });
+  await f.api.createSipDispatchRule(
+    { type: "callee", roomPrefix: "x-", randomize: true },
+    { name: "other", trunkIds: ["ST_1"], hidePhoneNumber: false, roomConfig: null },
+  );
+  assert.deepEqual(await describeSipConfig(f.api), { trunks: [], rules: [] });
 });
 
 test("a missing SIP trunk or dispatch rule is named, and the check never throws", async () => {
