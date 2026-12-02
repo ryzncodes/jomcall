@@ -75,6 +75,14 @@ export function errorText(error: unknown, ms = false, context?: ErrorContext) {
         ? "Model tidak tersedia sekarang. Cuba lagi sebentar. Soalan anda dikekalkan."
         : "Model setempat tiada. Mulakan dan cuba lagi. Soalan anda dikekalkan.",
     ],
+    HOSTED_MODEL_REQUIRED: [
+      HOSTED
+        ? "The AI model refused our key. Ask JomCall support to check it. Your question is preserved."
+        : "The hosted model key is missing or was refused. Check the agent's key and retry. Your question is preserved.",
+      HOSTED
+        ? "Model AI menolak kunci kami. Minta sokongan JomCall menyemaknya. Soalan anda dikekalkan."
+        : "Kunci model hos tiada atau ditolak. Semak kunci ejen dan cuba lagi. Soalan anda dikekalkan.",
+    ],
     MODEL_DISABLED: [
       HOSTED
         ? "Text answers are turned off. Knowledge and bookings still work."
