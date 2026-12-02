@@ -3,9 +3,16 @@ import { CoreError, ProxyError } from "../../lib/core/client";
 
 // Wording for an error code that means something different on one screen.
 // The shared table in state.tsx stays the default for every other case.
-export type ErrorContext = "voice" | "hours" | "invite";
+export type ErrorContext = "voice" | "hours" | "invite" | "publish";
 
 const overrides: Record<ErrorContext, Record<string, [string, string]>> = {
+  publish: {
+    // Publish moves draft weekly hours live; used when no count is named.
+    BOOKINGS_AFFECTED: [
+      "Some confirmed bookings fall outside the new weekly hours. Move or cancel them in Bookings, then publish again.",
+      "Ada tempahan yang disahkan di luar waktu mingguan baharu. Alihkan atau batalkannya di Tempahan, kemudian terbitkan semula.",
+    ],
+  },
   invite: {
     // Someone who opened an invitation link without being signed in never
     // had a session, so "Session ended" would be wrong.
@@ -90,6 +97,11 @@ function countedCopy(
 ): [string, string] | undefined {
   const n = error instanceof CoreError ? error.count : undefined;
   if (!n) return undefined;
+  if (context === "publish" && code === "BOOKINGS_AFFECTED")
+    return [
+      `${n} confirmed ${n === 1 ? "booking falls" : "bookings fall"} outside the new weekly hours. Move or cancel ${n === 1 ? "it" : "them"} in Bookings, then publish again.`,
+      `${n} tempahan yang disahkan di luar waktu mingguan baharu. Alihkan atau batalkannya di Tempahan, kemudian terbitkan semula.`,
+    ];
   if (context === "hours" && code === "BOOKINGS_AFFECTED")
     return n === 1
       ? [

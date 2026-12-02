@@ -11813,7 +11813,33 @@
             "required": false,
             "schema": {
               "type": "string",
-              "maxLength": 300
+              "maxLength": 600
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "call",
+                "chat",
+                "booking",
+                "note",
+                "consent",
+                "follow_up"
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
             }
           }
         ],
@@ -24887,6 +24913,13 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "live",
+                      "draft"
+                    ]
                   }
                 },
                 "required": [
@@ -31861,6 +31894,28 @@
             "schema": {
               "type": "string",
               "maxLength": 200
+            }
+          },
+          {
+            "in": "query",
+            "name": "contact",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "in": "query",
+            "name": "caller",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "known",
+                "unknown"
+              ]
             }
           }
         ],

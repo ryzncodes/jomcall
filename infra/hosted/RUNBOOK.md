@@ -643,6 +643,16 @@ Branch `feat/billing-hardening` (pull request #98). Done on hosted staging on 20
 
 [ROLLBACK] roll the engine back to the previous image; the migration can stay (the old engine only marks lost notices failed).
 
+## Step A7. Draft weekly hours, [OWNER], applies a migration before the merge
+
+Pull request `feat/draft-schedules`. On the agent page weekly hours now wait for Publish; closed dates still go live at once.
+
+1. Apply `supabase/migrations/20261203100100_draft_weekly_hours.sql` with `npm run hosted:migrate` **before** merging (Vercel deploys the web on merge, and the new web saves the agent page's hours with `target: "draft"`, which the old database has no column for). The column is nullable and additive, so the web now on `main` keeps working on the migrated database.
+2. Merge; Vercel deploys the web.
+3. Rebuild the engine and agent so publish and draft tests read the draft week (`docker compose ... up -d --build engine agent`).
+
+Nothing moves on its own: every branch keeps its live hours until an owner saves new weekly hours on the agent page and publishes.
+
 ## Moving web to Cloudflare Workers later — NOT DONE
 
 Web stays on Vercel. It is kept swappable: application code uses no Vercel-only API; mode and origin come from `JOMCALL_MODE` and `APP_ORIGIN`; the client address comes from `x-real-ip` / `x-forwarded-for`. The only Vercel-specific lines are build settings (`web/vercel.json`, and `distDir` in `web/next.config.ts` keyed on `VERCEL`). A move would need, and none of it is built or tested:

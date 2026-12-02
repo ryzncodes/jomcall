@@ -15,6 +15,7 @@ import {
   restoreCore,
 } from "./knowledge/snapshot.ts";
 import { agentChanges, changeToken, draftFreeze } from "./agent-changes.ts";
+import { publishDraftHours } from "./workspace.ts";
 export async function agentsRoute(
   tx: PoolClient,
   ctx: TenantContext,
@@ -173,6 +174,10 @@ export async function agentsRoute(
         const freeze = await draftFreeze(tx, ctx.orgId, id);
         if (value.changeToken && value.changeToken !== changeToken(freeze))
           throw new AppError("CHANGES_MOVED", 409);
+        // Draft weekly hours go live with the version (refused while a
+        // confirmed future booking would fall outside them), so the frozen
+        // hours and the live schedule agree.
+        await publishDraftHours(tx, ctx);
         const catalogue = await freezeCatalogue(tx, ctx.orgId, id);
         await ensureFactUnits(tx, ctx.orgId, freeze.facts);
         version = (

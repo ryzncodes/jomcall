@@ -56,7 +56,7 @@ export async function draftFreeze(
     knowledge,
     ...core,
     catalogue: digest.rows ? { hash: digest.hash, rows: digest.rows } : null,
-    hours: await loadHours(tx, orgId),
+    hours: await loadHours(tx, orgId, { draft: true }),
   };
 }
 

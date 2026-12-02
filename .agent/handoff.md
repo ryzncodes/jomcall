@@ -1,5 +1,22 @@
 # Handoff
 
+## 2026-12-03: draft weekly hours (branch `feat/draft-schedules`, not merged)
+
+Design with the owner's answer: `docs/superpowers/specs/2026-12-03-draft-schedules-design.md` section 7. Migration `20261203100100_draft_weekly_hours.sql` (applied to the shared local database with psql, no `schema_migrations` row). Hosted steps: RUNBOOK Step A7.
+
+**What changed**
+- `app.location_schedule.draft_weekdays`. The agent page saves weekly hours there (`saveSchedule` with `target: "draft"`); closed dates go live at once (owner, 2026-12-03). Live saves (guided setup, older callers) clear the draft.
+- Publish checks each draft week against confirmed future bookings (refuses `BOOKINGS_AFFECTED` with the count), copies it live, audits `schedule.published`, then freezes the same hours. Change list and draft tests read the draft week; bookings, calls and WhatsApp keep the live week.
+- New branches take no bookings until Publish (owner, 2026-12-03).
+- Hours screen: the two rules in plain words (EN, BM), "Not live until you publish", a warning count, "Publish to open bookings at this branch" for a branch with no live hours. Staff read the live week only.
+
+**Verified (2026-12-03, local database)**
+- `tests/api/draft-schedules.test.ts` 4 of 4; agents, agent-changes, hours-bookings-count and setup-apply tests pass. Full checks and browser: see the pull request.
+
+**Not verified**
+- A closed date stops bookings at once but the agent says it only after the next Publish (owner's rule; stated on screen).
+- A draft test session states the draft week, but its booking tool checks the live week.
+
 ## 2026-12-02: merges #94 to #101, staging migrated and rebuilt, Valkey on a volume
 
 **What changed**
