@@ -185,7 +185,7 @@ declare v jsonb; begin
   'owners',coalesce((select jsonb_agg(e.email order by e.email) from (select app_private.auth_user_email(m.user_id) email
     from app.member m where m.org_id=p_org and m.role='owner' and m.active) e where e.email is not null),'[]'),
   'ledger',coalesce((select jsonb_agg(jsonb_build_object('kind',l.kind,'amountSen',l.amount_sen,'reason',l.reason,'at',l.created_at) order by l.created_at desc)
-    from (select * from app.wallet_ledger l where l.org_id=p_org order by l.created_at desc limit 10) l),'[]'),
+    from (select l.kind,l.amount_sen,l.reason,l.created_at from app.wallet_ledger l where l.org_id=p_org order by l.created_at desc limit 10) l),'[]'),
   'refusals7d',coalesce((select jsonb_object_agg(x.refusal,x.n) from (select c.refusal,count(*) n from app.call c
     where c.org_id=p_org and c.state='refused' and c.started_at>=now()-interval '7 days' group by c.refusal) x),'{}'));
 end$$;
