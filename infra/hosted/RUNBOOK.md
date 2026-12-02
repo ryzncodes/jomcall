@@ -608,7 +608,7 @@ Known limits: the summary is written by a model and can be wrong; the owner can 
 
 ## Step 20. Keep the phone line's SIP trunk across Valkey restarts, [OWNER], production change on the server
 
-Branch `fix/sip-persist`. Until now Valkey ran with nothing on disk, so every restart or recreation of the `redis` container (a reboot, a Docker update, `docker compose up` after a change to its settings) deleted LiveKit's SIP inbound trunk, with every phone number and the carrier's address ranges, and the dispatch rule. Every call was then refused until someone ran `sip-apply.ts` by hand with the full number list. The Compose file now keeps Valkey's data in an append-only file on the named volume `redis-data` (`--appendonly yes --appendfsync everysec`). The data is a few kilobytes. No migration, no image change, no new setting.
+Branch `fix/sip-persist` (pull request #96). Done on hosted staging on 2026-12-02: the trunk (one number, eight ranges) was listed, Valkey moved to the volume, the trunk and rule were created again with the same values and survived `docker compose restart redis`. No test call was made after it that day. Until now Valkey ran with nothing on disk, so every restart or recreation of the `redis` container (a reboot, a Docker update, `docker compose up` after a change to its settings) deleted LiveKit's SIP inbound trunk, with every phone number and the carrier's address ranges, and the dispatch rule. Every call was then refused until someone ran `sip-apply.ts` by hand with the full number list. The Compose file now keeps Valkey's data in an append-only file on the named volume `redis-data` (`--appendonly yes --appendfsync everysec`). The data is a few kilobytes. No migration, no image change, no new setting.
 
 Checked on a development machine only (2026-12-02, a throwaway Compose project with this file): a trunk with two numbers and a dispatch rule survived `docker compose restart redis`, and also a killed LiveKit followed by `docker compose up -d --force-recreate redis livekit`; LiveKit then started cleanly and created new rooms. A room left over from before the kill stayed listed and could be created again and deleted. Not checked: the SIP service reconnecting (it uses the host's network, which a Mac does not have), a real call after the change.
 
@@ -630,9 +630,9 @@ Known limits: the volume is on the same disk as everything else and is not in th
 
 ---
 
-## Step 20. Billing hardening, [OWNER], applies a migration; then the engine is rebuilt
+## Step 21. Billing hardening, [OWNER], applies a migration; then the engine is rebuilt
 
-Branch `feat/billing-hardening`. Nothing here has run on hosted staging or production.
+Branch `feat/billing-hardening` (pull request #98). Done on hosted staging on 2026-12-02: migration applied, then merged as `a0882be`, then the engine rebuilt.
 
 1. **[OWNER]** Apply `20261202160000_billing_notice_requeue.sql` from a clean release folder: `npm run hosted:migrate -- --target staging --env-file ~/secure/release-staging.env`. It replaces `app_private.unsettled_outbox` and `app_private.fail_terminal_outbox` and adds `app_private.requeue_lost_outbox` and `app_private.plan_phone_numbers`. Apply it before the web deploys (Vercel deploys on merge): the new web calls `plan_phone_numbers` when an owner switches a number back on. Apply it before the engine rebuild: an engine from before this change marks a lost billing email failed and never sends it twice.
 2. **[OWNER]** After the merge, rebuild and restart the engine (`docker compose up -d --build engine`). From then on a billing email whose queue job was lost is sent once more (same operation id); a phone or WhatsApp refusal email from an earlier Kuala Lumpur day is skipped instead.
