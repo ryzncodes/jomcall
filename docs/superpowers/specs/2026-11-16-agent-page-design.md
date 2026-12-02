@@ -219,3 +219,16 @@ Browser check by the controller in the local app at 390 px with a made-up worksp
 Not checked: no person has used it. No staff account was tried in a browser. The knowledge and More views, restore, "+ Branch", closed dates, the skipped and answered tabs, typing times on a real phone keypad, a screen reader and a real phone were not seen in a browser. No published test turn was asked the opening hours (it needs a paid model call). The typed and spoken 48-case gates were not re-run (section 11: they need the owner's go). Nothing is on hosted staging.
 
 Known limits left for later, from the reviews: a week saved as closed every day on a branch that never had hours is not sent; closed dates merge as one list after a conflict; the home counts draft prices and owner rules only; an archived branch reads "Opening hours changed"; "24:00" cannot be typed on the digit keypad; the error colour has no dark variant; some status lines may not be announced by screen readers; writes other than settings are not held during a restore.
+
+### Build note (2026-12-02): known limits closed
+
+Branch `fix/agent-page-leftovers`. No migration. The list of known limits above is now settled as follows:
+
+- Already fixed by #40 (2026-11-17), the list had not been updated: a week closed every day on a never-set branch is saved; "24", "2400" and "24:00" read as "24:00" for a closing time; the agent page defines a dark `--danger`.
+- Fixed here: "+ Branch" copying a main branch closed every day now saves that week; a never-set branch sends nothing while a time is still being typed.
+- Closed dates merge date by date after a conflict or a reload (the owner's additions, removals and label changes laid over the other tab's list).
+- Home counts what a publish would make live: confirmed facts of active packs, pack default rules plus the owner's rules, confirmed prices (the server sends `live` counts).
+- An archived branch reads "Branch removed, its hours no longer said: …"; a new branch "Opening hours added: …".
+- Status lines sit in always-present live regions; each branch has one announced hours line ("Saving hours…", "Hours not saved yet", "Hours saved") and the rows' own states are no longer live regions.
+- While a restore holds the page, writes other than settings are refused and their controls disabled (call types, What it knows, answers to questions, Publish). Opening hours are not held, because a restore does not touch them.
+- 5.3: the "bookings affected" message now names the count, sent by the server beside the code.
