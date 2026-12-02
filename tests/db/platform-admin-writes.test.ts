@@ -1,4 +1,4 @@
-// Hosted admin, write actions (20261203140100_platform_admin_writes.sql):
+// Hosted admin, write actions (20261203170100_platform_admin_writes.sql):
 // assign a number and pause or resume calls. Both need an operator with a
 // second factor, both are audited twice (platform and workspace), and the
 // number rules match the operator command (scripts/hosted/phone-assign-core.ts).

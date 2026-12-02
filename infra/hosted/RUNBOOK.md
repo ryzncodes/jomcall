@@ -670,7 +670,7 @@ Needs step 22 done first (its migration and pull request). Owner decision 2026-1
 
 Order: the migration goes on the database before the pull request is merged. No server rebuild.
 
-1. **[OWNER]** `npm run hosted:migrate -- --target staging --env-file ~/secure/release-staging.env` (adds `20261203140100_platform_admin_writes.sql`: two functions and column grants for `jomcall_platform`; nothing existing changes).
+1. **[OWNER]** `npm run hosted:migrate -- --target staging --env-file ~/secure/release-staging.env` (adds `20261203170100_platform_admin_writes.sql`: two functions and column grants for `jomcall_platform`; nothing existing changes).
 2. **[OWNER]** Merge the pull request (Vercel deploys).
 
 ## Step A6. Gap ask retention and the catalogue score floor, [OWNER], applies a migration; then the agent is rebuilt
