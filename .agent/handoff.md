@@ -18,7 +18,7 @@ Design: `docs/superpowers/specs/2026-12-03-outbound-design.md` section 7 (owner 
 
 ## 2026-12-03: follow-up extras (branch `claude/follow-ups-outbound-ba97ba`, pull request #110, not merged)
 
-Design: `docs/superpowers/specs/2026-12-03-follow-up-extras-design.md` (decisions E1-E6 are the builder's calls, for the owner to read). One migration: `20261203130000_follow_up_extras.sql`. Outbound design (item 4, owner's answers recorded, nothing built yet): `docs/superpowers/specs/2026-12-03-outbound-design.md`.
+Design: `docs/superpowers/specs/2026-12-03-follow-up-extras-design.md` (decisions E1-E6 are the builder's calls, for the owner to read). One migration: `20261203160000_follow_up_extras.sql`. Outbound design (item 4, owner's answers recorded, nothing built yet): `docs/superpowers/specs/2026-12-03-outbound-design.md`.
 
 **What changed**
 - Manual follow-ups: "Add follow-up" on `/app/follow-ups` (text, assignee, due time; no contact picker yet). Source `manual`, kind `task`; staff may assign only themselves. No new-item email; the assignee gets the assigned email when someone else adds it for them. Web command `createFollowUp` (`POST /follow-ups`), SQL `app_private.follow_up_create`.
@@ -38,7 +38,7 @@ Design: `docs/superpowers/specs/2026-12-03-follow-up-extras-design.md` (decision
 - The weekly "booking requests" figure counts agent booking items only; whether calls will make bookings directly is open with the bookings session.
 
 **Deploy order**
-- Apply `20261203130000_follow_up_extras.sql` to the hosted database, then rebuild the engine (an older engine does not know `member.digest` and fails those jobs), then merge so Vercel deploys the web. No agent or voice rebuild.
+- Apply `20261203160000_follow_up_extras.sql` to the hosted database, then rebuild the engine (an older engine does not know `member.digest` and fails those jobs), then merge so Vercel deploys the web. No agent or voice rebuild.
 
 **Next**
 - Owner reads E1-E6; outbound phase 1 (callback workflows) per the owner's answers in the outbound design, in its own pull request.
@@ -56,7 +56,7 @@ Backlog group D, items CRM 6 and CRM 7 (CRM 10, AI field filling, skipped by own
 - PDPA: the contact export carries custom field labels, merged contacts and merge records; deletion cascades to them. A guard test fails when a new `contact_id` column is not handled by merge.
 
 **Verified (2026-12-02, local database only)**
-- `npm run typecheck`; `npm run test:guards` 69 of 69; `tests/api/contact-crm.test.ts` 5 of 5; `npm run check:core` 1504 of 1506 (one: OpenAPI not regenerated, fixed after with `npm run contracts:generate` and `tests/domain/contracts.test.ts` 1 of 1; the other, `tests/db/follow-up-alerts.test.ts` "payload", fails on the shared local database because the follow-ups session applied `20261203130000_follow_up_extras.sql` there, which adds `dueAt`; not this branch); `npm run db:verify-migrations` (66 tables with row-level security); `npm run build:local`, `npm run build:mock` and `npm run build:hosted` (test `APP_ORIGIN` and `SUPABASE_URL`).
+- `npm run typecheck`; `npm run test:guards` 69 of 69; `tests/api/contact-crm.test.ts` 5 of 5; `npm run check:core` 1504 of 1506 (one: OpenAPI not regenerated, fixed after with `npm run contracts:generate` and `tests/domain/contracts.test.ts` 1 of 1; the other, `tests/db/follow-up-alerts.test.ts` "payload", fails on the shared local database because the follow-ups session applied `20261203160000_follow_up_extras.sql` there, which adds `dueAt`; not this branch); `npm run db:verify-migrations` (66 tables with row-level security); `npm run build:local`, `npm run build:mock` and `npm run build:hosted` (test `APP_ORIGIN` and `SUPABASE_URL`).
 - Browser check in the local app at 390 px with a made-up workspace and owner: custom field added, CSV import (3 added, 2 problem rows), new contact with the same phone showing the warning and the suggestion, merge (empty fields filled, note added), undo merge (values put back, note added), Bahasa Melayu with dark theme on the list and contact panel, no horizontal scroll, and the export response read in the page (no file saved).
 
 **Not verified**
