@@ -1146,3 +1146,13 @@ Branch `docs/first-run-design`. Design `docs/superpowers/specs/2026-11-21-first-
 - Website reading approved by the owner 2026-11-21 ("Yes, with safety guards", F12): own pull request after the checklist, every guard in section 6, then add to the AGENTS.md outbound list. Google Maps and social pages stay parked (F11). Setup reader confirmed on in production.
 - Not verified: Google Maps Platform storage terms for Places content; how forwarded calls arrive (caller number).
 - Next: owner reads the doc; then a build plan.
+
+## 2026-12-03: agent builder round two, part 1 (compare, side test panel, live save lines)
+
+Branch `claude/agent-builder-r2-4ad5e5`, pull request open, not merged. No migration.
+
+- Compare two versions: `compareVersions` (`GET /agents/:id/compare?from=<version>&to=<version|draft>`, owners and admins), `packages/domain/src/agent-changes.ts`; More view panel `web/components/core/agent/compare.tsx` (changes in publish-sheet words, changed settings before and after).
+- Test panel beside the agent page at 1280 px and wider (`agent/side-test.tsx`); it sends waiting edits and hours and re-reads the draft revision before a test starts. Phones keep "Try it".
+- Knowledge editors' "Saved" line in an always-present live region (`LiveSaved`). The rest of item 3 was already done by #100.
+
+Verified: typecheck, guards 69/69, `db:verify-migrations` (63 RLS tables), three builds; `check:core` 1501/1502, the one failure is `tests/db/follow-up-alerts.test.ts` "payload", caused by a sibling session's migration `20261203110000` applied to the shared local database (adds `dueAt`), not by this branch. Browser (Playwright, local app on 4211, made-up workspace "Salun Contoh Ujian R2", owner `builder-r2-owner@example.test`): side panel at 1440 px, a test started right after typing froze the new greeting (checked in the database); compare v1 to v2 and v1 to draft at 390 px in English, and Bahasa Melayu with dark theme. Not verified: screen reader; staff view of More (route refuses staff, API test only); side panel in dark theme.
