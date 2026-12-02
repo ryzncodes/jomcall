@@ -200,3 +200,4 @@ Deviations from `docs/superpowers/specs/2026-11-26-call-summary-design.md`, each
 - A run's list shows the contact's name only; the caller number of a run with no contact is not shown on the Callbacks screen (it is shown on the workflow task in "To follow up", where staff need it to call back).
 - `CALLER_LIMIT` refusals do not count as missed calls; runs are not back-filled for events before a workflow was switched on.
 - Template steps never fill variables, so only templates with no variables can be chosen.
+- The `/app/outbound` tab title is "Callbacks" / "Panggilan balik" in every mode, the mock preview too (the page-title guard wants one literal title).

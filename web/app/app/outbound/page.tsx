@@ -2,9 +2,8 @@ import { mode } from "@/lib/server/config";
 import { Experience } from "@/components/experience";
 import { pageTitle } from "@/lib/page-title";
 // Local and hosted builds show the callback workflows here; the mock
-// preview keeps its sample outbound screen.
-export const generateMetadata =
-  mode() === "mock" ? pageTitle("Follow-up", "Susulan") : pageTitle("Callbacks", "Panggilan balik");
+// preview keeps its sample outbound screen under the same tab title.
+export const generateMetadata = pageTitle("Callbacks", "Panggilan balik");
 export default async function Page({
   searchParams,
 }: {
