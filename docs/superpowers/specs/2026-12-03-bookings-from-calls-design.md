@@ -121,3 +121,26 @@ Asked one at a time, highest impact first. The opt-in is the builder's default (
 - Q1. WhatsApp now or later? **Answered 2026-12-03: phone only this round; WhatsApp agent booking waits for the next round.**
 - Q2. Should an agent booking email the owner and admins? **Answered 2026-12-03: yes (option A), one email per agent booking to the owner and active admins, in the follow-up emails' no-customer-data style (kind, booking time, link). The follow-up workstream (F) builds it: a new alert reason `agent_booked`, fired when this branch's trigger inserts a `done` item with a `booking_id` and no `closed_by`, sent only while the booking is still confirmed.**
 - Q3. What the caller hears when booked. **Answered 2026-12-03: option A, a plain confirmation ("Done, you're booked for a haircut on Friday 5 December at 3 pm."), with no reminder mention and no "the team will call you" line.**
+
+## 10. Build note (2026-12-03, branch `claude/bookings-from-calls-326fc3`)
+
+Built as designed, with these decisions and deviations:
+
+- Migration `20261203120000_bookings_from_calls.sql`. `agent_call` is patched by text substitution at five anchors (read-back accepted, proposal insert, `turn_begin` and `turn_cancel` deletions, `call_end` outcome); `call_summary` at one anchor (the outcome list for one-turn calls). Each anchor must be found exactly once or the migration fails.
+- The booking step is its own function, `app_private.agent_book_from_call`, owned by the agent's function owner. It never raises: a lock wait over 1.5 s, a missing contact, a resource with the switch off, a closed day, a time off the 15-minute grid or under 15 minutes ahead all record a plain proposal. Only a clash gives `slot_taken`. The staff `lock_booking_resource` function needs a signed-in member, so the agent function takes the same row locks itself in the same order (contact share lock already held by `agent_call`, then location, then resource).
+- The `booked` result carries the start and end in Kuala Lumpur time (`+08:00`), so the agent reads out the right hour.
+- An empty title falls back to the resource name.
+- The proposal of a booked turn is stored `done` with its `booking_id`; its follow-up item is created `done` with the booking and no `closed_by` (`follow_up_from_call_turn`, replaced from the follow-up workstream's 20261202143000 body plus this case). The owner email for an agent booking (owner decision Q2) is built by the follow-up workstream on that item; until it lands, no email is sent.
+- The phone rule for booked results is added to the prompt only when a resource at the call's location has the switch on, so every other business's prompt is byte for byte unchanged (the existing fixture test still passes). The `book_slot` tool description is unchanged.
+- The call summary may say "booked" only when the call's outcome is `booked`; message claims ("sent") are still rejected. The guard's regular expressions are now reset before each test (they carry a `g` flag).
+- The resource switch is in the existing resource form on Bookings (`agentBooks` on `updateBookingResource`; left out means unchanged, so an older client cannot switch it off by accident). New resources start with it off.
+- Agent bookings show "Booked by the agent" in the day list and "Booked by the agent on a phone call." with a View call link in the booking detail. The call log outcome reads "Booked by the agent" / "Ditempah oleh ejen".
+
+Known limits
+- A wrong yes still books (read-back is the only guard); staff cancel it in Bookings. Cancelling does not tell the caller.
+- Switching the setting on or off applies from the caller's next turn (the prompt rule) and immediately for the booking step.
+- In a call with one agent booking and a second unconfirmed request, the summary guard allows booking wording for both.
+- The call outcome is `booked` while the call's agent booking is still confirmed at hang-up; a later cancel by staff does not change the call row.
+- The paid 48-case gates do not exercise the booked rule (their fixtures have no switched-on resource); they must still be re-run because the phone prompt and tool results changed.
+
+Not verified: no real phone call has booked; no person has used the switch; no email (it belongs to the follow-up workstream).
