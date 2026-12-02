@@ -207,6 +207,15 @@ export type AgentChanges = {
   published: boolean;
   changes: AgentChange[];
 };
+export type VersionRef = { id: string; sequence: number; created_at: string };
+// Two versions side by side, or a version and the draft (to is null).
+export type VersionComparison = {
+  from: VersionRef;
+  to: VersionRef | null;
+  settings: { from: AgentSettings; to: AgentSettings };
+  count: number;
+  changes: AgentChange[];
+};
 export type Contact = {
   id: string;
   org_id: string;
@@ -526,6 +535,14 @@ export const commands = {
     out<Agent>(),
   ),
   agentChanges: route("GET", "/agents/:id/changes", id, out<AgentChanges>()),
+  compareVersions: route(
+    "GET",
+    "/agents/:id/compare",
+    id
+      .extend({ from: uuid, to: z.union([uuid, z.literal("draft")]) })
+      .strict(),
+    out<VersionComparison>(),
+  ),
   publish: route(
     "POST",
     "/agents/:id/publish",

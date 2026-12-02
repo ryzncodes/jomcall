@@ -13,6 +13,7 @@ import {
 } from "../state";
 import { queuedWrite } from "@/lib/core/queued-write";
 import { useFieldEvents } from "./greeting";
+import { Compare } from "./compare";
 import { Live } from "./live";
 import { useAgentPage } from "./store";
 
@@ -62,7 +63,7 @@ function History({ onRestored }: { onRestored: () => void }) {
     w = useWords(),
     a = useAction(),
     p = useAgentPage(),
-    { agentId, settings } = p;
+    { agentId } = p;
   const [cursor, setCursor] = useState<string>(),
     [compare, setCompare] = useState<Version>(),
     [confirm, setConfirm] = useState<string>(),
@@ -155,7 +156,7 @@ function History({ onRestored }: { onRestored: () => void }) {
             ) : (
               <div className="core-actions">
                 <button onClick={() => setCompare(v)}>
-                  {w("Compare with draft", "Bandingkan dengan draf")}
+                  {w("Compare", "Bandingkan")}
                 </button>
                 <button disabled={a.busy} onClick={() => setConfirm(v.id)}>
                   {w("Restore to draft", "Pulihkan ke draf")}
@@ -170,36 +171,13 @@ function History({ onRestored }: { onRestored: () => void }) {
           {w("Older versions", "Versi terdahulu")}
         </button>
       )}
-      {compare && (
-        <section className="core-compare">
-          <h3>
-            {w("Version", "Versi")} {compare.sequence} ↔ {w("Draft", "Draf")}
-          </h3>
-          {(
-            [
-              "name",
-              "greeting",
-              "instructions",
-              "aiDisclosure",
-              "voicePreference",
-            ] as const
-          ).map((k) => (
-            <div className="core-record" key={k}>
-              <strong>{k}</strong>
-              <p>{compare.snapshot.settings[k] || "-"}</p>
-              <p>{settings[k] || "-"}</p>
-            </div>
-          ))}
-          <p>
-            {w("Published knowledge items", "Item pengetahuan diterbitkan")}:{" "}
-            {compare.snapshot.knowledge.length}
-          </p>
-          {compare.snapshot.knowledge.map((k, i) => (
-            <p key={i}>
-              {k.name}: {k.content}
-            </p>
-          ))}
-        </section>
+      {compare && r.data && (
+        <Compare
+          agentId={agentId}
+          versions={r.data.items}
+          from={compare.id}
+          onClose={() => setCompare(undefined)}
+        />
       )}
     </div>
   );
