@@ -2,7 +2,7 @@
 // answer "not found" instead of showing them to customers.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 for (const page of ["docs", "admin", "self-host", "app/outbound", "app/integrations"]) {
   test(`/${page} is not found on the hosted site`, () => {
@@ -24,4 +24,22 @@ test("the not-found page is JomCall's own, in English and BM", () => {
   assert.match(readFileSync("web/app/global-not-found.tsx", "utf8"), /<NotFoundBody \/>/);
   for (const root of ["docs", "admin", "self-host", "app"])
     assert.match(readFileSync(`web/app/${root}/not-found.tsx`, "utf8"), /<NotFoundBody \/>/, root);
+});
+
+// The public pages are served on the hosted site, so a link from them to a
+// preview-only page must be left out there (it would open "not found").
+test("public pages link preview-only pages only outside hosted mode", () => {
+  const dir = "web/components/public";
+  const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) =>
+    f.endsWith(".tsx"),
+  );
+  for (const file of files) {
+    const src = readFileSync(`${dir}/${file}`, "utf8");
+    for (const m of src.matchAll(
+      /(?:path=|href=\{?(?:href\()?)"(\/(?:docs|self-host|admin|app\/outbound|app\/integrations))(?:[?#"])/g,
+    )) {
+      const before = src.slice(Math.max(0, m.index - 300), m.index);
+      assert.match(before, /!HOSTED &&/, `${file} links ${m[1]} on the hosted site`);
+    }
+  }
 });
