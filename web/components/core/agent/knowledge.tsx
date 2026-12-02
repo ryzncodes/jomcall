@@ -1,4 +1,5 @@
 "use client";
+import { LiveSaved } from "./live";
 import { Picker } from "@/components/picker";
 import { useState } from "react";
 import { readKnowledgeText } from "@/lib/core/text-file";
@@ -67,7 +68,8 @@ function KnowledgeList() {
     [readingFile, setReadingFile] = useState(false);
   return (
     <div className="builder-fields">
-      <Notice {...a} />
+      <Notice error={a.error} />
+      <LiveSaved saved={a.saved && !a.error} />
       {r.error ? (
         <Notice error={r.error} />
       ) : (

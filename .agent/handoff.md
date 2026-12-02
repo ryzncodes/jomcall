@@ -2,7 +2,7 @@
 
 ## 2026-12-03: hosted admin, read only (backlog H1, branch `feat/hosted-admin`)
 
-Design and owner answers Q1-Q4: `docs/superpowers/specs/2026-12-03-hosted-admin-design.md`. One migration: `20261203140000_platform_admin.sql`.
+Design and owner answers Q1-Q4: `docs/superpowers/specs/2026-12-03-hosted-admin-design.md`. One migration: `20261203170000_platform_admin.sql`.
 
 **What changed**
 - `/admin` on hosted is a real operations page for platform operators: Overview, Workspaces (search, detail), Numbers, Signals, Usage, Audit. English only, labels in `web/components/admin/words.ts` (owner Q3).
@@ -23,6 +23,74 @@ Design and owner answers Q1-Q4: `docs/superpowers/specs/2026-12-03-hosted-admin-
 **Next**
 - Owner, in this order: apply the migration with `npm run hosted:migrate`; switch on TOTP in the Supabase dashboard; `npm run admin:operator -- add <email> --target staging`; set `JOMCALL_OPERATOR_ALLOW` in Vercel staging; merge; enrol on `/admin`. No droplet rebuild.
 - H2 (second pull request): assign a bought number and pause or resume a workspace's calls (owner Q2).
+
+## 2026-12-02: contact fields, duplicates and merge, CSV import and export (branch `claude/contacts-crm-5bd144`, not merged)
+
+Backlog group D, items CRM 6 and CRM 7 (CRM 10, AI field filling, skipped by owner decision). Design with the owner's four answers: `docs/superpowers/specs/2026-12-03-contact-fields-design.md`. One migration: `supabase/migrations/20261203110000_contact_fields.sql`.
+
+**What changed**
+- Contacts gain email, tags (at most 20), lead status (new, follow up, booked, customer, not interested), source, and up to 10 owner-defined custom fields (`app.contact_field`; text, number, date, yes/no, choice). Every member edits values; owners and admins define fields. The contact list filters by lead status and tag; search also matches email.
+- Duplicates: same phone, same email or same name are suggested on the contact panel; a shared-number warning says which contact calls and chats attach to. Members can mark "Not the same person" (`app.contact_distinct`).
+- Merge (owners and admins, `app_private.contact_merge`): the kept contact takes the other's bookings, calls, consent, notes, chats, follow-ups, gap asks, tests and usage windows; only its empty fields are filled; tags are combined; do not contact stays on if either had it. The other contact is hidden (`merged_into`) and its phone cleared, so call and WhatsApp lookups (unchanged) never land on it. Unmerge (`app_private.contact_unmerge`) works on the latest merge only, moves back exactly the recorded rows, reverts filled values still unchanged, and keeps do not contact on with a note.
+- CSV import (owners and admins): the browser reads the file and maps columns (English and BM headers, custom field labels); `POST /contacts/import/preview` shows add, update, unchanged or problem per row; `POST /contacts/import` writes only with the preview's hash. Rows match on E.164 phone, fill empty fields only, add tags, never turn do not contact off and never import consent. Up to 2000 rows. Nothing is sent to anyone.
+- CSV export (owners and admins): every active contact with all fields, custom labels, do not contact, latest consent per channel and purpose, created time in Asia/Kuala_Lumpur; formula-looking cells get an apostrophe (phone column excepted). Audited with counts only.
+- PDPA: the contact export carries custom field labels, merged contacts and merge records; deletion cascades to them. A guard test fails when a new `contact_id` column is not handled by merge.
+
+**Verified (2026-12-02, local database only)**
+- `npm run typecheck`; `npm run test:guards` 69 of 69; `tests/api/contact-crm.test.ts` 5 of 5; `npm run check:core` 1504 of 1506 (one: OpenAPI not regenerated, fixed after with `npm run contracts:generate` and `tests/domain/contracts.test.ts` 1 of 1; the other, `tests/db/follow-up-alerts.test.ts` "payload", fails on the shared local database because the follow-ups session applied `20261203130000_follow_up_extras.sql` there, which adds `dueAt`; not this branch); `npm run db:verify-migrations` (66 tables with row-level security); `npm run build:local`, `npm run build:mock` and `npm run build:hosted` (test `APP_ORIGIN` and `SUPABASE_URL`).
+- Browser check in the local app at 390 px with a made-up workspace and owner: custom field added, CSV import (3 added, 2 problem rows), new contact with the same phone showing the warning and the suggestion, merge (empty fields filled, note added), undo merge (values put back, note added), Bahasa Melayu with dark theme on the list and contact panel, no horizontal scroll, and the export response read in the page (no file saved).
+
+**Not verified**
+- No staff account in a browser; the import column-mapping picker, field archive, "Not the same person" and error copy were not clicked (API tests cover them). No person has used it. Nothing on hosted staging.
+- Speed of duplicate suggestions and export on a workspace with many contacts.
+
+**Deploy (owner, with a yes)**
+- Apply `20261203110000_contact_fields.sql` with `npm run hosted:migrate` BEFORE merging: Vercel deploys the web from `main` on merge and the new web reads the new columns. No engine, agent or voice rebuild needed.
+
+**Next**
+- 2026-12-03: the migration first failed on hosted staging (non-superuser could not change a function owner; rolled back), was fixed in place with `grant/revoke create on schema app_private to jomcall_jobs`, and then applied cleanly on staging by the controller session. The web can now be merged.
+- When pull request #110 (callback workflows) merges, `app.workflow_run.contact_id` must be added to `app_private.contact_merge_tables()` and the PDPA export, or the contact_id guard test fails.
+
+## 2026-12-02: bookings from phone calls (branch `claude/bookings-from-calls-326fc3`, pull request open, not merged)
+
+Design: `docs/superpowers/specs/2026-12-03-bookings-from-calls-design.md` (owner answers section 9, build note section 10). One migration: `20261203120000_bookings_from_calls.sql`. Nothing on hosted staging.
+
+**What changed**
+- New per-resource switch `booking_resource.agent_books` (off by default; owners and admins set it under Bookings, Manage resources). With it on, a real phone call's read-back yes confirms the booking in JomCall's own calendar at once (`app_private.agent_book_from_call`, called inside `agent_call('record')`): `source='phone_agent'`, `creator_id` null, `call_id` set, audit `booking.agent_confirmed`. The agent hears `booked`, `slot_taken` or `proposal` (withheld caller, outside hours, off-grid time, lock timeout 1.5 s, contact pending deletion: falls back to the old staff request).
+- A talked-over or cancelled turn withdraws its bookings (`booking.agent_withdrawn`); hang-up, crash and turn failure keep them. Call outcome `booked`.
+- The follow-up item for a booked proposal is created `done` with its `booking_id` (F's `follow_up_from_call_turn` replaced with its 20261202143000 body plus this case).
+- Phone prompt gets one extra rule only when a resource at the call's location has the switch on; every other prompt is byte for byte unchanged. Call summary may say "booked" only when the outcome is `booked`.
+- Web: switch and hint on the resource form; "Booked by the agent" in the day list, booking detail (with View call link) and call outcome words; EN and BM.
+- Phone only. WhatsApp agent booking is next round (owner Q1).
+
+**Verified (2026-12-02, local database and fakes only)**
+- typecheck, `test:guards` 69 of 69, `db:verify-migrations` (63 tables), build:local, build:mock, build:hosted; `tests/engine/phone-booking.test.ts` 8 of 8 (incl. two callers at once, lock fallback, barge-in); phone, booking API and call-summary tests pass.
+- Browser at 390 px, local app, made-up workspace: EN light and BM dark day-list badge, booking detail line, resource switch with hint.
+- `check:core`: see the PR body for the final count; `tests/api/agent-changes.test.ts` "the read writes nothing" failed in the full run and passes alone (it counts whole tables on the shared local database).
+
+**Not verified**
+- No real call; paid 48-case gates not re-run (their fixtures do not exercise the booked rule). The "View call" link was not seen (seeded booking has no call). The owner/admin email per agent booking (owner Q2) is session F's `agent_booked` alert and is not built here.
+
+**Next (owner)**
+- Re-run both paid 48-case gates. Then, in one sitting: apply the migration to staging before the merge, merge, rebuild the agent (engine unchanged; web deploys on merge).
+
+## 2026-12-03: rules by business type (branch `feat/business-type-rules`, not merged)
+
+Design and build note: `docs/superpowers/specs/2026-12-03-business-type-rules-design.md`. No migration.
+
+**What changed**
+- `packages/domain/src/packs/type-rules.ts`: sector rules for six business types (clinic, air-con contractor, bakery, restaurant, car workshop, laundry or repair), only what the type's main pack does not already say. `pack_id` `type-<type id>`.
+- `resolveRules` adds them after pack rules, for agents with packs only; `loadCore` reads `organization.business_type`. Overrides (switch off, edit) use `app.knowledge_rule` as for pack rules; publish freezes them; restore rebuilds their overrides.
+- Knowledge core read returns `typeRules`; the agent page lists them under Rules with the tag "For your business type".
+
+**Verified (2026-12-03, local database)**
+- `tests/domain/type-rules.test.ts` 3 of 3; `tests/api/knowledge-core.test.ts` new test (listed, refused unknown id, switched off, frozen, restored, none without packs). Full checks: see the pull request.
+
+**Not verified**
+- Paid 48-case gates not re-run (owner not asked yet). Wording not reviewed by the owner or a native BM speaker. No model turn has used an overlay rule.
+
+**Next**
+- Owner: review the six overlays' wording; decide on the paid gates.
 
 ## 2026-12-02: merges #94 to #101, staging migrated and rebuilt, Valkey on a volume
 
@@ -1170,3 +1238,30 @@ Branch `docs/first-run-design`. Design `docs/superpowers/specs/2026-11-21-first-
 - Website reading approved by the owner 2026-11-21 ("Yes, with safety guards", F12): own pull request after the checklist, every guard in section 6, then add to the AGENTS.md outbound list. Google Maps and social pages stay parked (F11). Setup reader confirmed on in production.
 - Not verified: Google Maps Platform storage terms for Places content; how forwarded calls arrive (caller number).
 - Next: owner reads the doc; then a build plan.
+
+## 2026-12-02: preview-only pages on the hosted site (backlog G)
+
+Branch `fix/hosted-preview-links`, web only, no migration.
+
+- Found: `/docs`, `/self-host`, `/admin`, `/app/outbound` and `/app/integrations` already answer "not found" on hosted (pull request #77); the "call our AI" demo has no route (the home page plays recorded sample calls instead); the sitemap and `llms.txt` do not name them.
+- Fixed: the public pricing page linked "Self-hosting guide" to `/self-host` on the hosted site, which opened "not found". It is now left out when `HOSTED`; the "Source on GitHub" link stays. A guard test (`tests/hosting/preview-routes.test.ts`) fails if a file under `web/components/public` links a preview-only page without `!HOSTED &&` before it. `docs/frontend/screens.md` has dated notes.
+- Verified: typecheck, guards 69 of 69, `check:core` 1502 of 1502, the three builds; the built hosted pricing pages (EN and BM) have no `/self-host` link, mock and local still do. Not checked in a browser (static HTML checked instead).
+- Skipped by owner decision: new landing demo clips and a Gacrux voice sample (paid speech run).
+
+## 2026-12-03: agent builder round two, part 1 (compare, side test panel, live save lines)
+
+Branch `claude/agent-builder-r2-4ad5e5`, pull request open, not merged. No migration.
+
+- Compare two versions: `compareVersions` (`GET /agents/:id/compare?from=<version>&to=<version|draft>`, owners and admins), `packages/domain/src/agent-changes.ts`; More view panel `web/components/core/agent/compare.tsx` (changes in publish-sheet words, changed settings before and after).
+- Test panel beside the agent page at 1280 px and wider (`agent/side-test.tsx`); it sends waiting edits and hours and re-reads the draft revision before a test starts. Phones keep "Try it".
+- Knowledge editors' "Saved" line in an always-present live region (`LiveSaved`). The rest of item 3 was already done by #100.
+
+Verified: typecheck, guards 69/69, `db:verify-migrations` (63 RLS tables), three builds; `check:core` 1501/1502, the one failure is `tests/db/follow-up-alerts.test.ts` "payload", caused by a sibling session's migration `20261203110000` applied to the shared local database (adds `dueAt`), not by this branch. Browser (Playwright, local app on 4211, made-up workspace "Salun Contoh Ujian R2", owner `builder-r2-owner@example.test`): side panel at 1440 px, a test started right after typing froze the new greeting (checked in the database); compare v1 to v2 and v1 to draft at 390 px in English, and Bahasa Melayu with dark theme. Not verified: screen reader; staff view of More (route refuses staff, API test only); side panel in dark theme.
+
+## 2026-12-03: gap ask retention and a tunable catalogue score floor
+
+Branch `feat/knowledge-retention`, pull request open, not merged. Migration `20261203100000_knowledge_retention.sql` (applied to the shared local database with psql, no `schema_migrations` row; NOT on hosted).
+
+- `app.knowledge_setting` (one row: floor 0.3, asks kept 180 days, scores 90 days), `app.catalogue_lookup_stat` (org, time, best score, floor, rows returned; no text), `app_private.knowledge_lookup` reads the floor and records the score, `app_private.knowledge_retention()` called hourly by the agent runner, `app_private.catalogue_score_report(days)` for the operator.
+- Owner steps: RUNBOOK step A6 (migration before merge, then agent rebuild).
+- Verified: `tests/db/knowledge-retention.test.ts` 3/3, plus core-tools-channels and knowledge-core API tests; full checks in the PR body. Not verified: the hourly sweep on a running agent; how the floor should move (needs real traffic).

@@ -186,3 +186,10 @@ Deviations from `docs/superpowers/specs/2026-11-26-call-summary-design.md`, each
 - The bookings count travels as `error.count` beside the code (`AppError`'s third argument, `CoreError.count`). It is a number only, never personal data. Archive and resource refusals now also carry it; only the hours screen names it.
 - Restore: the page's queue refuses (not delays) other writes while held, with `RESTORE_IN_PROGRESS`; the restore writes through the raw queue it is handed. Hours are not held: restore never touches them.
 - A closed-date union over 366 after a merge is refused by the server's validation as before; not special-cased.
+
+## 2026-12-02: contact fields, merge and CSV (branch `claude/contacts-crm-5bd144`)
+
+- Unmerge keeps do not contact on, even when the merge turned it on (the draft design turned it off again if no one had changed it since). A note on the kept contact says so; staff can turn it off by hand with a reason. Safer for PDPA.
+- The export's created time is written in Asia/Kuala_Lumpur (`YYYY-MM-DD HH:MM`), header `Created (Asia/Kuala_Lumpur)`; import ignores that column.
+- Only the latest merge into a contact can be undone (`MERGE_NOT_LATEST`), so merges are undone in reverse order.
+- `app_private.contact_tags_ok` stays executable by public: it is used in a check constraint, and revoking it would break contact inserts by other roles.

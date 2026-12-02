@@ -36,11 +36,15 @@ type PanelOptions = {
   startOn?: "draft";
   // false ignores a test named in the URL (?testSession=) when opening.
   resume?: boolean;
+  // Runs before a test starts (the agent page sends its waiting edits);
+  // when given, a draft test reads the draft's revision again afterwards.
+  beforeStart?: () => Promise<void>;
 };
 export function LocalAgentTest({
   heading = true,
   startOn,
   resume = true,
+  beforeStart,
 }: PanelOptions) {
   const { workspace } = useCore(),
     w = useWords();
@@ -58,7 +62,12 @@ export function LocalAgentTest({
       />
     );
   return (
-    <AgentTestManager heading={heading} startOn={startOn} resume={resume} />
+    <AgentTestManager
+      heading={heading}
+      startOn={startOn}
+      resume={resume}
+      beforeStart={beforeStart}
+    />
   );
 }
 // A saved test is kept for 24 hours, so its start is a day before its expiry.
@@ -75,7 +84,9 @@ function AgentTestManager({
   heading,
   startOn,
   resume,
-}: Required<Omit<PanelOptions, "startOn">> & Pick<PanelOptions, "startOn">) {
+  beforeStart,
+}: Required<Omit<PanelOptions, "startOn" | "beforeStart">> &
+  Pick<PanelOptions, "startOn" | "beforeStart">) {
   const { client, workspace, epoch } = useCore(),
     w = useWords(),
     { href } = useExperience(),
@@ -271,8 +282,16 @@ function AgentTestManager({
             className="button button-dark"
             disabled={a.busy || !draft.data}
             onClick={async () => {
-              const value = await a.run(() =>
-                client.execute("startAgentTest", {
+              const value = await a.run(async () => {
+                let revision = draft.data!.revision;
+                if (beforeStart) {
+                  await beforeStart();
+                  if (source !== "published")
+                    revision = (
+                      await client.execute("draft", { id: workspace.agent.id })
+                    ).revision;
+                }
+                return client.execute("startAgentTest", {
                   agentId: workspace.agent.id,
                   locationId: (
                     workspace.locations.find((l) => l.primary_location) ??
@@ -286,10 +305,10 @@ function AgentTestManager({
                         }
                       : {
                           kind: "draft",
-                          expectedRevision: draft.data!.revision,
+                          expectedRevision: revision,
                         },
-                }),
-              );
+                });
+              });
               if (value) {
                 select(value.id);
                 // On a narrow screen the conversation moves above these

@@ -81,3 +81,41 @@ test("booking resources enforce manager, tenant, duration, revision and organiza
     await f.close();
   }
 });
+test("the agent-books switch is off by default, owner-set, and kept when left out", async () => {
+  const f = await createPhase2Harness();
+  try {
+    const r = (
+      await f.req("POST", "/booking-resources", {
+        locationId: f.h.orgA.locationId,
+        name: "Contoh Chair",
+        durationMinutes: 30,
+      })
+    ).body.data;
+    assert.equal(r.agent_books, false);
+    const base = { name: r.name, durationMinutes: 30, active: true };
+    const on = await f.req("PATCH", `/booking-resources/${r.id}`, {
+      ...base,
+      agentBooks: true,
+      expectedRevision: r.revision,
+    });
+    assert.equal(on.status, 200, JSON.stringify(on.body));
+    assert.equal(on.body.data.agent_books, true);
+    // An older client that does not send it leaves it as it is.
+    const kept = await f.req("PATCH", `/booking-resources/${r.id}`, {
+      ...base,
+      name: "Contoh Chair 2",
+      expectedRevision: on.body.data.revision,
+    });
+    assert.equal(kept.status, 200, JSON.stringify(kept.body));
+    assert.equal(kept.body.data.agent_books, true);
+    // Staff cannot change it.
+    const staff = await f.api.request(f.h.staff, f.h.orgA.id, "PATCH", `/api/v1/booking-resources/${r.id}`, {
+      ...base,
+      agentBooks: false,
+      expectedRevision: kept.body.data.revision,
+    });
+    assert.equal(staff.status, 403);
+  } finally {
+    await f.close();
+  }
+});

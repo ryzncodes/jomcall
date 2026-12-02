@@ -651,7 +651,7 @@ An operator needs all three: (1) a row in `app.platform_operator`, added with `n
 
 Order: the migration goes on the database before the pull request is merged (Vercel deploys the web from `main` on merge, and the new `/admin` calls the functions the migration adds). No server rebuild: the engine, agent and voice are unchanged.
 
-1. **[OWNER]** Apply the migration from a clean release folder on the branch: `npm run hosted:migrate -- --target staging --env-file ~/secure/release-staging.env`. It is `20261203140000_platform_admin.sql` (new nologin role `jomcall_platform`, which makes 12 `jomcall_` roles; tables `app.platform_operator` and `app.platform_audit`; read-only admin functions; index `call_started` on `app.call(started_at)`). Nothing existing is changed.
+1. **[OWNER]** Apply the migration from a clean release folder on the branch: `npm run hosted:migrate -- --target staging --env-file ~/secure/release-staging.env`. It is `20261203170000_platform_admin.sql` (new nologin role `jomcall_platform`, which makes 12 `jomcall_` roles; tables `app.platform_operator` and `app.platform_audit`; read-only admin functions; index `call_started` on `app.call(started_at)`). Nothing existing is changed.
 2. **[OWNER]** Supabase dashboard, Authentication, Multi-Factor (MFA): switch on **TOTP (App Authenticator)**, enroll and verify. Customers are unaffected: the workspace app never asks for a code.
 3. **[OWNER]** Add yourself as an operator (your JomCall account must exist and be confirmed). From the release folder: `npm run admin:operator -- add <your email> --operator "<your name>" --target staging --env-file ~/secure/release-staging.env`, then type the confirmation phrase. `... list --target staging --env-file ...` shows the operators; `remove <email>` takes one away. Each add and remove is in the admin's Audit tab.
 4. **[OWNER]** Vercel, staging environment: set `JOMCALL_OPERATOR_ALLOW=<your email>` (exact addresses, comma-separated; a malformed value closes `/admin`). `npm run hosted:readiness -- --service web` checks it.
@@ -659,6 +659,27 @@ Order: the migration goes on the database before the pull request is merged (Ver
 6. **[OWNER]** Open `https://staging.jomcall.com/admin`, signed in. The first time it shows a QR code: scan it with an authenticator app (Google Authenticator, 1Password, Authy or similar) and type the six digits. Later sign-ins ask only for the code.
 
 Losing the phone: remove the factor in the Supabase dashboard (Authentication, Users, the user, MFA factors), then set up again on `/admin`. To take someone's access away at once, run `admin:operator -- remove`; removing them from `JOMCALL_OPERATOR_ALLOW` needs a redeploy.
+
+## Step A6. Gap ask retention and the catalogue score floor, [OWNER], applies a migration; then the agent is rebuilt
+
+Migration `20261203100000_knowledge_retention.sql` (additive: two tables, three functions; `app_private.knowledge_lookup` is replaced with the same results at the default floor 0.3).
+
+1. Apply the migration before the pull request is merged: `npm run hosted:migrate`. The web on `main` does not read the new tables, so the order with Vercel's deploy does not matter; the agent built before this change keeps working on the migrated database (it never calls the sweep).
+2. Rebuild the agent on the merged `main`. It then calls `app_private.knowledge_retention()` once an hour and logs `KNOWLEDGE_RETENTION asks=<n> stats=<n>` when it deleted something (`KNOWLEDGE_RETENTION_FAILED` on a failure, retried in five minutes).
+
+Defaults (the builder's call, 2026-12-03): unanswered-question asks are kept 180 days, lookup scores 90 days, floor 0.3. Change them in the Supabase SQL editor:
+
+```sql
+update app.knowledge_setting set gap_ask_days = 180, lookup_stat_days = 90, catalogue_floor = 0.3, updated_at = now();
+```
+
+Read the score distribution (steps of 0.05, last 30 days; browser test lookups are counted too):
+
+```sql
+select * from app_private.catalogue_score_report(30);
+```
+
+Lower the floor when many lookups score just under it and the item asked for was in the price list; raise it when lookups just over it returned the wrong item. A change applies to the next lookup on every channel; no rebuild.
 
 ## Moving web to Cloudflare Workers later — NOT DONE
 

@@ -150,6 +150,16 @@
 .core-record strong {
   font-size: 14px;
 }
+.core-tag,
+.core-check span.core-tag {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
 .core-record p {
   font-size: 13px;
   white-space: pre-wrap;
@@ -227,6 +237,158 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+/* Contact fields, duplicates, merge, CSV (contact fields design, 2026-12-03) */
+.crm-tools {
+  margin: 0 0 20px;
+}
+.crm-tools .core-actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.crm-panel {
+  margin: 12px 0 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.crm-panel h3 {
+  font-size: 18px;
+}
+.crm-panel h4 {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.crm-panel > p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--secondary);
+}
+.crm-panel .button {
+  justify-self: start;
+}
+.crm-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 14px 16px;
+}
+.crm-columns .product-field label {
+  overflow-wrap: anywhere;
+}
+.crm-plan {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.crm-plan li {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 2px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.crm-plan li span {
+  color: var(--secondary);
+  grid-row: span 2;
+}
+.crm-plan li strong {
+  overflow-wrap: anywhere;
+}
+.crm-plan li small {
+  color: var(--secondary);
+}
+.crm-plan li[data-action="error"] small {
+  color: var(--ink);
+  font-weight: 600;
+}
+.crm-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 0 15px 12px;
+}
+.crm-filters input {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.crm-facts {
+  margin: -8px 0 20px;
+  display: grid;
+  gap: 12px;
+}
+.crm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.crm-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.crm-chip-status {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #23392f;
+  font-weight: 600;
+}
+.crm-facts dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 13px;
+}
+.crm-facts .crm-fact {
+  display: contents;
+}
+.crm-facts dt {
+  color: var(--secondary);
+}
+.crm-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.crm-warning {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  background: var(--wash);
+  border-left: 2px solid var(--ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.crm-warning svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.crm-confirm {
+  padding: 14px 16px;
+  background: var(--wash);
+  border-radius: 8px;
+}
+.crm-confirm p {
+  margin-top: 0;
 }
 .core-hours-day {
   border-bottom: 1px solid var(--line);
@@ -3216,4 +3378,90 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Compare two agent versions (More, Past versions). */
+.agent-compare {
+  display: grid;
+  gap: 12px;
+}
+.agent-compare-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.agent-compare-pick label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.agent-compare-setting {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+}
+.agent-compare-setting dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+}
+.agent-compare-setting dt {
+  color: var(--muted, inherit);
+}
+.agent-compare-setting dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The test panel beside the agent page on a wide screen. */
+.agent-split {
+  display: grid;
+  grid-template-columns: minmax(0, 640px) minmax(340px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.agent-side {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 12px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  min-width: 0;
+}
+.agent-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agent-side-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+/* Inside the side panel the test is one column whatever the window width,
+   and an open conversation sits above the controls. */
+.agent-side .core-test-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.agent-side .core-test-controls {
+  display: block;
+}
+.agent-side .core-test-open > .core-test-conversation {
+  order: -1;
+}
+.agent-side .core-test-welcome {
+  min-height: 0;
+}
+.agent-side .core-test-mode {
+  flex-wrap: wrap;
 }

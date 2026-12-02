@@ -54,14 +54,14 @@ Mobile first (390 px), the same shell and tokens as the app. Tabs: Overview, Wor
 
 ## 7. Migrations
 
-`20261203140000_platform_admin.sql`: role `jomcall_platform`, `app.platform_operator`, `app.platform_audit` with its trigger, `app_private.require_operator()`, the read functions, `admin_set_calls_paused`, `admin_assign_number`. `scripts/hosted/migrate.ts` expects at least 10 `jomcall_%` roles; the new role makes 12. Deploy order: migration on the hosted database before the pull request merges; add the owner's operator row with the CLI; set `JOMCALL_OPERATOR_ALLOW` in Vercel's staging environment; redeploy.
+`20261203170000_platform_admin.sql`: role `jomcall_platform`, `app.platform_operator`, `app.platform_audit` with its trigger, `app_private.require_operator()`, the read functions, `admin_set_calls_paused`, `admin_assign_number`. `scripts/hosted/migrate.ts` expects at least 10 `jomcall_%` roles; the new role makes 12. Deploy order: migration on the hosted database before the pull request merges; add the owner's operator row with the CLI; set `JOMCALL_OPERATOR_ALLOW` in Vercel's staging environment; redeploy.
 
 ## 8. Delivery
 
 Two pull requests, so the first migration is read only:
 
-- **H1, read only:** operator table and CLI, `require_operator`, platform audit, Overview, Workspaces (list and detail), Numbers (list and open requests), Signals, Usage, Audit. Migration `20261203140000_platform_admin.sql`.
-- **H2, writes (owner, Q2, 2026-12-02):** assign a bought number to a workspace, pause and resume a workspace's calls. Wallet adjustment and setting a plan are left out for now (they stay `billing:admin` and owner SQL). Migration `20261203140100_platform_admin_writes.sql`.
+- **H1, read only:** operator table and CLI, `require_operator`, platform audit, Overview, Workspaces (list and detail), Numbers (list and open requests), Signals, Usage, Audit. Migration `20261203170000_platform_admin.sql`.
+- **H2, writes (owner, Q2, 2026-12-02):** assign a bought number to a workspace, pause and resume a workspace's calls. Wallet adjustment and setting a plan are left out for now (they stay `billing:admin` and owner SQL). Migration `20261203170100_platform_admin_writes.sql`.
 
 ## 9. Risks
 

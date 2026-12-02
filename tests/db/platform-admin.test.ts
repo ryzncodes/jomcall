@@ -1,4 +1,4 @@
-// Hosted admin, database half (20261203140000_platform_admin.sql): who may
+// Hosted admin, database half (20261203170000_platform_admin.sql): who may
 // call the admin functions, the second factor and sign-in age, the audit, and
 // that no call content can leave through them.
 import test from "node:test";
@@ -180,6 +180,6 @@ test("no app role reads the operator or audit tables directly, and the platform 
 });
 
 test("the migration names no call content table", () => {
-  const sql = readFileSync("supabase/migrations/20261203140000_platform_admin.sql", "utf8").replace(/^--.*$/gm, "");
+  const sql = readFileSync("supabase/migrations/20261203170000_platform_admin.sql", "utf8").replace(/^--.*$/gm, "");
   assert.doesNotMatch(sql, /call_turn|call_proposal|call_summary|conversation_message|contact_note|app\.contact\b/);
 });

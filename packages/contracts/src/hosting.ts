@@ -383,7 +383,7 @@ export function operatorEmail(env: Env = process.env): string | null {
 // --- Platform operators ------------------------------------------------------
 //
 // The web's half of the operator check for /admin (the database's half is
-// app.platform_operator, see 20261203140000_platform_admin.sql). Local and
+// app.platform_operator, see 20261203170000_platform_admin.sql). Local and
 // hosted modes only. A comma-separated list of exact email addresses,
 // compared in lower case. Unset or empty means nobody is an operator; a set
 // value with any malformed entry throws OPERATOR_ALLOW_INVALID, so a typo
