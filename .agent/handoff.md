@@ -2,7 +2,7 @@
 
 ## 2026-12-03: callback workflows, phase 1 (branch `claude/outbound-callbacks`, pull request not yet open, not merged; based on #110)
 
-Design: `docs/superpowers/specs/2026-12-03-outbound-design.md` section 7 (owner answers Q1-Q6 in section 6, builder calls marked B). One migration: `20261203130100_callback_workflows.sql` (after #110's `20261203130000`).
+Design: `docs/superpowers/specs/2026-12-03-outbound-design.md` section 7 (owner answers Q1-Q6 in section 6, builder calls marked B). One migration: `20261203160100_callback_workflows.sql` (after #110's `20261203160000`).
 
 **What changed**
 - Workflows (`app.workflow`, `app.workflow_revision`, `app.workflow_run`, `app.workflow_step`): trigger missed call or open follow-up after N hours; steps wait, approved WhatsApp template with no variables, task for staff (at most 6). Owners and admins create, save, publish and switch on or off; every member reads. Web commands `workflows`, `workflow`, `createWorkflow`, `saveWorkflow`, `publishWorkflow`, `enableWorkflow`.
