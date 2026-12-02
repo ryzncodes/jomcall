@@ -516,7 +516,7 @@ type SignalsData = {
   days: number;
   refusals: { reason: string; count: number; last24h: number }[];
   byWorkspace: { orgId: string; orgName: string; count: number; reasons: string[] }[];
-  callerLimit: { orgId: string; orgName: string; caller: string; count: number; lastAt: string }[];
+  callerLimit: CallerLimitRow[];
   linesBusyByDay: { day: string; count: number }[];
   pendingCallBills: number;
   pendingWhatsappBills: number;
@@ -524,6 +524,47 @@ type SignalsData = {
   noticesFailed: number;
   callsPaused: { orgId: string; orgName: string; since: string }[];
 };
+type CallerLimitRow = { orgId: string; orgName: string; caller: string; count: number; lastAt: string; ref: string };
+// One caller over the hourly limit. The full number is fetched one row per
+// click (owner, Q4), kept only in this row's memory, and each reveal is
+// audited by the database. It is never put in the address or logged.
+function CallerLimit({ row }: { row: CallerLimitRow }) {
+  const [full, setFull] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const reveal = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      setFull((await call<{ caller: string }>("/signals/unmask", { body: { ref: row.ref } })).caller);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <li>
+      <span className="padm-mono">{full ?? row.caller}</span> · {row.orgName} · <strong>{row.count}</strong> ·{" "}
+      <span className="padm-muted">{klDateTime(row.lastAt)}</span>{" "}
+      {full ? (
+        <button className="padm-link" onClick={() => setFull(null)}>
+          {w.signals.hide}
+        </button>
+      ) : (
+        <button className="padm-link" onClick={reveal} disabled={busy}>
+          {w.signals.reveal}
+        </button>
+      )}
+      {failed && (
+        <span className="padm-muted" role="alert">
+          {" "}
+          {w.signals.revealFailed}
+        </span>
+      )}
+    </li>
+  );
+}
 function Range({ value, options, onChange }: { value: number; options: number[]; onChange: (n: number) => void }) {
   return (
     <div className="padm-range" role="group" aria-label={w.signals.range}>
@@ -574,15 +615,13 @@ function Signals() {
               </>
             )}
             <h2>{w.signals.callerLimit}</h2>
+            {d.callerLimit.length > 0 && <p className="padm-muted">{w.signals.revealNote}</p>}
             {d.callerLimit.length === 0 ? (
               <p className="padm-muted">{w.signals.noCallerLimit}</p>
             ) : (
               <ul className="padm-plain">
-                {d.callerLimit.map((r, i) => (
-                  <li key={i}>
-                    <span className="padm-mono">{r.caller}</span> · {r.orgName} · <strong>{r.count}</strong> ·{" "}
-                    <span className="padm-muted">{klDateTime(r.lastAt)}</span>
-                  </li>
+                {d.callerLimit.map((r) => (
+                  <CallerLimit key={r.ref} row={r} />
                 ))}
               </ul>
             )}

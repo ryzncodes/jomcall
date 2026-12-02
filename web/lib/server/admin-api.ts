@@ -186,6 +186,23 @@ export async function dispatchAdmin(request: Request): Promise<Response> {
       return response;
     }
 
+    // One caller's full number (owner, Q4): a POST naming a refused call, so
+    // the number is never in a URL; the database audits each reveal and the
+    // second factor is checked there like every admin read. Not cached.
+    if (path === "/signals/unmask" && method === "POST") {
+      const value = z
+        .object({ ref: uuid })
+        .strict()
+        .parse(await readBody(request, 1024));
+      const response = respond(
+        await read(identity, (tx) =>
+          one(tx, "select app_private.admin_unmask_caller($1) v", [value.ref]),
+        ),
+      );
+      response.headers.set("Cache-Control", "no-store");
+      return response;
+    }
+
     if (method !== "GET") throw new AppError("METHOD_NOT_ALLOWED", 405);
     const days = (fallback: number) => {
       const raw = url.searchParams.get("days");

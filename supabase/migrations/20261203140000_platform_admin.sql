@@ -214,8 +214,8 @@ declare v_since timestamptz; begin
     from (select c.org_id,count(*) n,jsonb_agg(distinct c.refusal) r from app.call c
      where c.state='refused' and c.started_at>=v_since group by c.org_id order by count(*) desc limit 10) x
     join app.organization o on o.id=x.org_id),'[]'),
-  'callerLimit',coalesce((select jsonb_agg(jsonb_build_object('orgId',x.org_id,'orgName',o.name,'caller',app_private.mask_e164(x.caller_e164),'count',x.n,'lastAt',x.l) order by x.n desc)
-    from (select c.org_id,c.caller_e164,count(*) n,max(c.started_at) l from app.call c
+  'callerLimit',coalesce((select jsonb_agg(jsonb_build_object('orgId',x.org_id,'orgName',o.name,'caller',app_private.mask_e164(x.caller_e164),'count',x.n,'lastAt',x.l,'ref',x.ref) order by x.n desc)
+    from (select c.org_id,c.caller_e164,count(*) n,max(c.started_at) l,(array_agg(c.id order by c.started_at desc))[1] ref from app.call c
      where c.refusal='CALLER_LIMIT' and c.started_at>=v_since group by c.org_id,c.caller_e164 order by count(*) desc limit 20) x
     join app.organization o on o.id=x.org_id),'[]'),
   'linesBusyByDay',coalesce((select jsonb_agg(jsonb_build_object('day',x.d,'count',x.n) order by x.d)
@@ -227,6 +227,20 @@ declare v_since timestamptz; begin
   'noticesFailed',(select count(*) from app.billing_notice b where b.delivery_state='failed' and b.created_at>=v_since),
   'callsPaused',coalesce((select jsonb_agg(jsonb_build_object('orgId',o.id,'orgName',o.name,'since',o.calls_suspended_at) order by o.calls_suspended_at)
     from app.organization o where o.calls_suspended_at is not null),'[]'));
+end$$;
+
+-- One caller's full number, on an operator's request (owner, Q4, 2026-12-03).
+-- Called with the id of a call refused for the hourly limit (the `ref` of a
+-- callerLimit row), never with a number, so the number never sits in a URL.
+-- Every reveal is audited; the audit holds the call id, never the number.
+create function app_private.admin_unmask_caller(p_call uuid) returns jsonb language plpgsql volatile security definer set search_path='' as $$
+declare v_org uuid; v_caller text; begin
+ perform app_private.require_operator();
+ select c.org_id,c.caller_e164 into v_org,v_caller from app.call c
+  where c.id=p_call and c.refusal='CALLER_LIMIT' and c.caller_e164 is not null;
+ if not found then raise exception 'NOT_FOUND'; end if;
+ perform app_private.platform_audit_write('admin.signals.caller_unmasked',v_org,'call',p_call,'{}');
+ return jsonb_build_object('caller',v_caller);
 end$$;
 
 -- Platform usage per Kuala Lumpur day over the last p_days (1 to 90) days.
@@ -269,12 +283,12 @@ do $$declare f text; begin
   'app_private.platform_audit_write(text,uuid,text,uuid,jsonb)','app_private.admin_tenant_line(uuid)',
   'app_private.admin_overview()','app_private.admin_tenants(text,integer)','app_private.admin_tenant(uuid)',
   'app_private.admin_numbers()','app_private.admin_signals(integer)','app_private.admin_usage(integer)',
-  'app_private.admin_audit(timestamptz,integer)'] loop
+  'app_private.admin_audit(timestamptz,integer)','app_private.admin_unmask_caller(uuid)'] loop
   execute format('alter function %s owner to jomcall_platform',f);
   execute format('revoke all on function %s from public',f);
  end loop;
 end$$;
 grant execute on function app_private.operator_status(),app_private.admin_overview(),app_private.admin_tenants(text,integer),
  app_private.admin_tenant(uuid),app_private.admin_numbers(),app_private.admin_signals(integer),app_private.admin_usage(integer),
- app_private.admin_audit(timestamptz,integer) to jomcall_app;
+ app_private.admin_audit(timestamptz,integer),app_private.admin_unmask_caller(uuid) to jomcall_app;
 revoke create on schema app_private from jomcall_platform;

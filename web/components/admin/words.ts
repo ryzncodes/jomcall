@@ -86,6 +86,10 @@ export const words = {
     byWorkspace: "Workspaces with the most refused calls",
     callerLimit: "Callers over the hourly limit (numbers masked)",
     noCallerLimit: "No caller hit the hourly limit.",
+    reveal: "Show full number",
+    hide: "Hide",
+    revealFailed: "The number could not be shown.",
+    revealNote: "Showing a full number is recorded in the audit.",
     linesBusy: "Lines busy, by day",
     noLinesBusy: "No call found every line busy.",
     health: "Billing health",
@@ -142,6 +146,7 @@ export const words = {
   } as Record<string, string>,
   actions: {
     "admin.tenant.viewed": "Opened workspace",
+    "admin.signals.caller_unmasked": "Showed a caller's full number",
     "operator.added": "Operator added",
     "operator.removed": "Operator removed",
   } as Record<string, string>,

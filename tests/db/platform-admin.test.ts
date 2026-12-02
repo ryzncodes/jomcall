@@ -92,11 +92,26 @@ test("an operator sees any workspace's summary; opening one is audited", async (
     const mine = signals.callerLimit.find((r: { orgId: string }) => r.orgId === h.orgA.id);
     assert.equal(mine.caller, "+6012*****89");
     assert.doesNotMatch(JSON.stringify(signals), /\+60123456789/);
+    // Unmask (owner, Q4): by call id, one number, audited without the number.
+    assert.match(mine.ref, /^[0-9a-f-]{36}$/);
+    await assert.rejects(asUser(h, h.alice, "select app_private.admin_unmask_caller($1) v", [mine.ref]), /OPERATOR_REQUIRED/);
+    const shown = (await asUser(h, h.bob, "select app_private.admin_unmask_caller($1) v", [mine.ref])).v;
+    assert.deepEqual(shown, { caller: "+60123456789" });
+    const reveal = (await h.cleanup.query("select * from app.platform_audit where action='admin.signals.caller_unmasked' and target_id=$1", [mine.ref])).rows;
+    assert.equal(reveal.length, 1);
+    assert.equal(reveal[0].org_id, h.orgA.id);
+    assert.equal(reveal[0].target_type, "call");
+    assert.doesNotMatch(JSON.stringify(reveal[0]), /123456789/);
+    await assert.rejects(asUser(h, h.bob, "select app_private.admin_unmask_caller(gen_random_uuid()) v"), /NOT_FOUND/);
+    await setAal(h, h.bob, "aal1");
+    await assert.rejects(asUser(h, h.bob, "select app_private.admin_unmask_caller($1) v", [mine.ref]), /OPERATOR_MFA_REQUIRED/);
+    await setAal(h, h.bob, "aal2");
     const audit = (await asUser(h, h.bob, "select app_private.admin_audit(null,10) v")).v;
-    assert.equal(audit[0].action, "admin.tenant.viewed");
-    assert.equal(audit[0].orgId, h.orgA.id);
-    assert.equal(audit[0].operator, h.bob.confirmedEmail);
-    assert.equal(audit[1].action, "operator.added");
+    assert.equal(audit[0].action, "admin.signals.caller_unmasked");
+    assert.equal(audit[1].action, "admin.tenant.viewed");
+    assert.equal(audit[1].orgId, h.orgA.id);
+    assert.equal(audit[1].operator, h.bob.confirmedEmail);
+    assert.equal(audit[2].action, "operator.added");
     await assert.rejects(asUser(h, h.bob, "select app_private.admin_signals(31) v"), /INVALID_RANGE/);
     await assert.rejects(asUser(h, h.bob, "select app_private.admin_usage(0) v"), /INVALID_RANGE/);
     const usage = (await asUser(h, h.bob, "select app_private.admin_usage(7) v")).v;
@@ -150,10 +165,10 @@ test("no app role reads the operator or audit tables directly, and the platform 
       await h.cleanup.query(
         `select p.proname,p.proowner::regrole::text owner,pg_get_functiondef(p.oid) def from pg_proc p
          join pg_namespace n on n.oid=p.pronamespace where n.nspname='app_private'
-         and p.proname in('admin_overview','admin_tenants','admin_tenant','admin_tenant_line','admin_numbers','admin_signals','admin_usage','admin_audit')`,
+         and p.proname in('admin_overview','admin_tenants','admin_tenant','admin_tenant_line','admin_numbers','admin_signals','admin_usage','admin_audit','admin_unmask_caller')`,
       )
     ).rows;
-    assert.ok(fns.length >= 7);
+    assert.ok(fns.length >= 8);
     for (const f of fns) {
       assert.equal(f.owner, "jomcall_platform", f.proname);
       if (f.proname !== "admin_tenant_line") assert.match(f.def, /require_operator\(\)/, f.proname);

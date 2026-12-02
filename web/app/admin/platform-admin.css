@@ -300,3 +300,17 @@
     gap: 4px 16px;
   }
 }
+.padm-link {
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  min-height: 32px;
+  color: var(--ink);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+.padm-link:disabled {
+  color: var(--secondary);
+  cursor: default;
+}
