@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { NotFoundBody } from "@/components/not-found-body";
 import { klDate, klDateTime, minutes, rm } from "@/lib/admin-format";
+import { THEME_KEY } from "@/lib/theme-key";
 import { words as w } from "./words";
 
 type Status = { email: string; aal: string | null; reauth: boolean; factor: "verified" | "none" };
@@ -85,7 +86,25 @@ function Loaded<T>({ s, children }: { s: { data?: T; error?: AdminError; loading
   return <>{children(s.data)}</>;
 }
 
+// The admin page has no app shell, so it picks its theme itself: a valid
+// `?theme`, then the choice stored by the public pages, then the system's.
+function useTheme() {
+  useEffect(() => {
+    let t = /(?:^|[?&])theme=(light|dark)(?:&|$)/.exec(window.location.search)?.[1] ?? null;
+    if (!t) {
+      try {
+        const v = window.localStorage.getItem(THEME_KEY);
+        if (v === "light" || v === "dark") t = v;
+      } catch {}
+    }
+    if (!t) t = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = t;
+    document.documentElement.style.colorScheme = t;
+  }, []);
+}
+
 export function AdminApp() {
+  useTheme();
   const [status, setStatus] = useState<Status | null>(null);
   const [gone, setGone] = useState(false);
   const [error, setError] = useState(false);
@@ -214,9 +233,21 @@ function Factor({ status, onDone }: { status: Status; onDone: () => void }) {
 function Admin({ status }: { status: Status }) {
   const [tab, setTab] = useState<Tab>("overview");
   useEffect(() => {
-    const fromHash = window.location.hash.slice(1) as Tab;
-    if (fromHash in w.tabs) setTab(fromHash);
+    // Follow the address: a pasted link, or the hash edited by hand.
+    const follow = () => {
+      const fromHash = window.location.hash.slice(1) as Tab;
+      if (fromHash in w.tabs) setTab(fromHash);
+    };
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
   }, []);
+  useEffect(() => {
+    // On a phone the tab strip scrolls: keep the chosen tab in sight.
+    document
+      .querySelector('.padm-tabs [aria-pressed="true"]')
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [tab]);
   const pick = (t: Tab) => {
     setTab(t);
     history.replaceState(null, "", "#" + t);
@@ -499,7 +530,7 @@ function Range({ value, options, onChange }: { value: number; options: number[];
       <span>{w.signals.range}</span>
       {options.map((n) => (
         <button key={n} aria-pressed={value === n} onClick={() => onChange(n)}>
-          {n} {w.signals.days}
+          {n} {n === 1 ? w.signals.day : w.signals.days}
         </button>
       ))}
     </div>
@@ -635,7 +666,7 @@ function Usage() {
                 <ul className="padm-plain">
                   {d.topWorkspaces.map((r) => (
                     <li key={r.orgId}>
-                      <strong>{r.orgName}</strong>: {minutes(r.billedSeconds)} min · {r.calls}
+                      <strong>{r.orgName}</strong>: {minutes(r.billedSeconds)} {w.usage.min} · {r.calls} {r.calls === 1 ? w.usage.call : w.usage.calls}
                     </li>
                   ))}
                 </ul>

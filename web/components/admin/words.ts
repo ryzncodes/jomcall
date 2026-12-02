@@ -78,6 +78,7 @@ export const words = {
   },
   signals: {
     range: "Last",
+    day: "day",
     days: "days",
     refusals: "Refused calls by reason",
     last24h: "last 24 hours",
@@ -106,6 +107,9 @@ export const words = {
     topups: "Top-ups",
     totals: "Totals",
     top: "Top workspaces by minutes",
+    min: "min",
+    call: "call",
+    calls: "calls",
     none: "No usage in this range.",
   },
   audit: {

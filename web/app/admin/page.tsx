@@ -5,7 +5,6 @@ import { Experience } from "@/components/experience";
 import { AdminApp } from "@/components/admin/admin-app";
 import { pageTitle } from "@/lib/page-title";
 import { adminAccess } from "@/lib/server/admin-api";
-import { AppError } from "../../../packages/contracts/src/index.ts";
 export const generateMetadata = pageTitle("Operations", "Operasi", {
   robots: { index: false, follow: false },
 });
@@ -38,7 +37,8 @@ export default async function Page({
       }),
     );
   } catch (e) {
-    if (!(e instanceof AppError && e.status === 401)) notFound();
+    // By status, not class: the server bundle may hold two copies of AppError.
+    if ((e as { status?: unknown })?.status !== 401) notFound();
   }
   return <AdminApp />;
 }
