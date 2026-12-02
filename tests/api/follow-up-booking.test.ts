@@ -178,10 +178,18 @@ test("reopen leaves alone a booking that is not this item's contact's", async ()
     const theirs = (await post(f, f.h.alice, "/bookings", { ...f.input, contactId: other.id })).body.data;
     assert.equal((await post(f, f.h.alice, `/bookings/${theirs.id}/confirm`, { expectedRevision: 1 })).status, 200);
     const { followUp } = await callItem(f, f.contact.id, "booking", bookingDetails(f));
-    // Closed straight through the database function, as the owner, with a
-    // booking that belongs to another contact.
-    await f.h.sqlAsApp(f.h.alice, f.h.orgA.id, (tx) =>
-      tx.query("select app_private.follow_up_close($1,1,'done',$2)", [followUp.id, theirs.id]),
+    // The database function refuses a booking of another contact (since
+    // 2026-12-02)...
+    await assert.rejects(
+      f.h.sqlAsApp(f.h.alice, f.h.orgA.id, (tx) =>
+        tx.query("select app_private.follow_up_close($1,1,'done',$2)", [followUp.id, theirs.id]),
+      ),
+      /BOOKING_MISMATCH/,
+    );
+    // ...but an item closed that way before the fix may still exist.
+    await f.h.cleanup.query(
+      "update app.follow_up set state='done',closed_at=now(),booking_id=$2,revision=2 where id=$1",
+      [followUp.id, theirs.id],
     );
     const re = await post(f, f.h.alice, `/follow-ups/${followUp.id}/reopen`, { expectedRevision: 2 });
     assert.equal(re.status, 200, JSON.stringify(re.body));
@@ -263,6 +271,23 @@ test("conversation detail shows its follow-ups with the state after a close", as
     d = await get(f, h.staff, `/conversations/${conversationId}`);
     assert.equal(d.body.data.followUps[0].state, "done");
     assert.equal(d.body.data.followUps[0].details.text, "Tolong hubungi saya petang ini.");
+    assert.equal(d.body.data.followUpsMore, false);
+    // Past 50 items the chat read sends the first 50 and says there are more.
+    const turn2 = (
+      await h.cleanup.query("insert into app.conversation_turn(org_id,conversation_id,input,state,attempt)values($1,$2,'Lagi.','running',1)returning id", [
+        h.orgA.id,
+        conversationId,
+      ])
+    ).rows[0].id;
+    for (let step = 0; step < 50; step++)
+      await h.cleanup.query(
+        "insert into app.conversation_proposal(org_id,conversation_id,turn_id,attempt,step,kind,details)values($1,$2,$3,1,$4,'message',$5)",
+        [h.orgA.id, conversationId, turn2, step, JSON.stringify({ text: `Pesanan ${step}` })],
+      );
+    await h.cleanup.query("update app.conversation_turn set state='completed',completed_at=now() where id=$1", [turn2]);
+    d = await get(f, h.staff, `/conversations/${conversationId}`);
+    assert.equal(d.body.data.followUps.length, 50);
+    assert.equal(d.body.data.followUpsMore, true);
   } finally {
     await f.close();
   }

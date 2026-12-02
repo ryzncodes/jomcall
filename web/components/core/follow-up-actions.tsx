@@ -207,7 +207,10 @@ export function UndoToast({
         <>
           <span>
             {item.kind === "booking" && item.state === "done"
-              ? w("Booking confirmed.", "Tempahan disahkan.")
+              ? w(
+                  "Booking confirmed. Undo also cancels the booking.",
+                  "Tempahan disahkan. Buat asal juga membatalkan tempahan.",
+                )
               : w("Done.", "Selesai.")}
           </span>
           <button
@@ -237,17 +240,21 @@ export function UndoToast({
 // returns its items; the screen then shows them.
 export function FollowUpInline({
   items,
+  more,
   openOnly,
   load,
 }: {
   items: FollowUp[];
+  // The source has more items than it sent (it sends the first 50).
+  more?: boolean;
   // The chat shows open items only; one closed here stays until its Undo ends.
   openOnly?: boolean;
   load: () => Promise<FollowUp[]>;
 }) {
   const w = useWords(),
     say = usePair(),
-    when = useKlWhen();
+    when = useKlWhen(),
+    { href } = useExperience();
   const [undo, setUndo] = useState<FollowUp | null>(null);
   // The source's poll replaces the list; a command's reload does too.
   const [list, setList] = useState(items);
@@ -310,6 +317,12 @@ export function FollowUpInline({
           );
         })}
       </ul>
+      {more && (
+        <p className="core-hint">
+          {w("Only the first 50 items are shown here. ", "Hanya 50 item pertama dipaparkan di sini. ")}
+          <a className="follow-up-link" href={href("/app/follow-ups")}>{w("See all in To follow up", "Lihat semua dalam Untuk disusuli")}</a>
+        </p>
+      )}
       <UndoToast
         item={undo}
         onUndone={() => void reload()}

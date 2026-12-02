@@ -188,7 +188,7 @@ Built in seven tasks (commits `f30914d` to the records commit). Deviations from 
 - An alert for a contact whose deletion is pending is skipped. An alert for a recipient with no email address is skipped.
 - The follow-up list excludes items whose contact is pending deletion; direct SQL by staff can still see them.
 - The Done tab offers Reopen (the design mentions reopening, the brief listed no button).
-- No single-item read exists. `?item=` and the reload after a conflict read the open list (up to 10 pages of 50).
+- No single-item read exists. `?item=` and the reload after a conflict read the open list (up to 10 pages of 50). (Since 2026-12-02 both use `GET /follow-ups/:id`.)
 - "Today" and "Tomorrow" due times mean 23:59 Kuala Lumpur on that day.
 - Undo after Confirm booking reads "Booking confirmed." because Undo also cancels the booking.
 - A call turn that ends without completing still makes items of the proposals it kept: `call_end` (hang-up, transfer, worker error) and `maintain` (crash) cancel or fail a running turn without deleting its proposals, and `turn_fail` keeps them too; the call log already counts them. `turn_begin` and `turn_cancel` delete a turn's proposals first, so they leave none. The back-fill does the same. WhatsApp stays completed-only (a failed attempt is tried again). Owner ruling in the final review, so that no recorded request silently disappears.
@@ -201,21 +201,21 @@ Built in seven tasks (commits `f30914d` to the records commit). Deviations from 
 **Known limits**
 - A send that succeeds but whose acknowledgement fails can email twice (same as billing notices).
 - A demoted admin still gets a `new` email that was queued while they were admin.
-- `follow_up_close` accepts a booking id from another contact; reopen only cancels a confirmed booking of the item's own contact.
+- ~~`follow_up_close` accepts a booking id from another contact; reopen only cancels a confirmed booking of the item's own contact.~~ Fixed 2026-12-02: `follow_up_close` refuses (`BOOKING_MISMATCH`) any booking that is not confirmed, not in the organization or not the item's own contact's (migration `20261202143000_follow_up_leftovers.sql`).
 - At 390 px the quick bar shows Home / To follow up / Inbox (or Calls); Calls moves into the menu.
 - Home can count a WhatsApp handoff twice (as a follow-up and as a chat waiting).
-- The sidebar count does not poll; it updates on navigation.
-- `?item=` searches the first 500 open items; beyond that it reads as closed.
-- The assignee is shown by email address.
-- The local sidebar shows both "To follow up" and the older outbound "Follow-up" (the latter is hidden in hosted).
+- ~~The sidebar count does not poll; it updates on navigation.~~ Fixed 2026-12-02: the sidebar reads the count every minute while the page is visible (`FOLLOW_UP_COUNT_POLL_MS`).
+- ~~`?item=` searches the first 500 open items; beyond that it reads as closed.~~ Fixed 2026-12-02: new read `followUp` (`GET /follow-ups/:id`) finds any item, open or closed; a missing one reads "no longer available in this workspace".
+- The assignee is shown by email address. Still open (2026-12-02): JomCall stores no member name anywhere; showing a name needs a member display-name feature (owner decision).
+- ~~The local sidebar shows both "To follow up" and the older outbound "Follow-up" (the latter is hidden in hosted).~~ Fixed 2026-12-02: local mode hides the outbound entry too (`followUpNavHidden`); the mock preview keeps it.
 - Saving an unchanged assignment from the menu re-sends it and bumps the revision; it emails nobody (the assigned alert needs a different assignee).
-- An email link opens the item in the active workspace, so a member of two workspaces may see "This item is no longer available." for an item of the other one.
+- ~~An email link opens the item in the active workspace, so a member of two workspaces may see "This item is no longer available." for an item of the other one.~~ Fixed 2026-12-02: the alert payload carries `orgId` and the link adds `&workspace=<id>` (optional in the engine, so an engine on an older database still sends a link without it).
 - Reopening a confirmed booking item after the booking was rescheduled cancels the booking at its new time (the question names that time).
-- A failed call turn's proposal becomes an item, but the agent's later turns see only completed turns, so it may record the same request again: two items, one to dismiss.
+- ~~A failed call turn's proposal becomes an item, but the agent's later turns see only completed turns, so it may record the same request again: two items, one to dismiss.~~ Fixed 2026-12-02: when a later turn of the same call records the same request while the cut-off turn's item is open, that item moves onto the new proposal (new details, no new email) and the earlier proposal is marked dismissed. Same request: a booking for the same resource and start; any handoff; a message with the same text after case and spaces are folded. A reworded message still makes a second item.
 - A handoff item reopened after the chat was handed back (no handoff turn) raises `HANDOFF_REQUESTED`, and closing it again leaves the flag; staff resolve it in the inbox. A customer's "staff" keyword on a chat that still has an earlier agent handoff turn (not handed back) clears with the last item like an agent handoff.
-- The call page and the chat show at most 50 items each (`followUpsOf`), with no notice past that.
+- ~~The call page and the chat show at most 50 items each (`followUpsOf`), with no notice past that.~~ Fixed 2026-12-02: the call and chat reads carry `followUpsMore`, and the screen says only the first 50 are shown, with a link to the queue.
 - An error from Undo in the chat can vanish before it is read (the chat's list shows open items only; review finding, not reproduced).
-- The Undo note after Confirm booking does not say that Undo also cancels the booking.
+- ~~The Undo note after Confirm booking does not say that Undo also cancels the booking.~~ Fixed 2026-12-02: it reads "Booking confirmed. Undo also cancels the booking." / "Tempahan disahkan. Buat asal juga membatalkan tempahan."
 - The agent's prompts, tools and packs are unchanged, so the paid 48-case gates were not re-run.
 
 **Not verified**: no person has used it; Undo was checked in the browser through an in-page script, not by a person's tap; the staff view, the WhatsApp chat buttons, the `?item=` highlight and the Bookings link (booking item without a contact) were not seen in a browser; no real email was sent (local mail catcher and fake sender only); nothing was applied to hosted staging.

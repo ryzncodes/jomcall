@@ -145,6 +145,8 @@ export type CallDetail = Omit<CallSummary, "reason_en" | "reason_ms"> & {
   turns: CallTurn[] | null;
   // Every role: the call's follow-up items.
   followUps: FollowUp[];
+  // True when the call has more items than followUps holds (the first 50).
+  followUpsMore: boolean;
   // Every role: the short summary, or null when the call has none.
   summary: CallAiSummary | null;
   // Every role: the caller's contact when the number matched one.

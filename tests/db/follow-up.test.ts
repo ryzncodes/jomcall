@@ -649,3 +649,131 @@ test("another organization sees and changes none of org A's follow-ups", async (
     await h.close();
   }
 });
+
+// Leftovers (2026-12-02): the booking that closes an item must be a
+// confirmed booking of the item's own contact.
+test("a booking item is closed only with a confirmed booking of its own contact", async () => {
+  const h = await createHarness();
+  try {
+    const resource = (
+      await h.cleanup.query("insert into app.booking_resource(org_id,location_id,name,duration_minutes)values($1,$2,'Juruteknik Contoh',60)returning id", [
+        h.orgA.id,
+        h.orgA.locationId,
+      ])
+    ).rows[0].id;
+    let hour = 1;
+    const booking = async (contactId: string, status = "confirmed") =>
+      (
+        await h.cleanup.query(
+          `insert into app.booking(org_id,contact_id,resource_id,location_id,title,start_at,end_at,timezone,status,source,creator_id)
+           values($1,$2,$3,$4,'Servis aircond',$5,$6,'Asia/Kuala_Lumpur',$7,'staff',$8)returning id`,
+          [h.orgA.id, contactId, resource, h.orgA.locationId, `2026-12-0${hour}T02:00:00Z`, `2026-12-0${hour++}T03:00:00Z`, status, h.alice.userId],
+        )
+      ).rows[0].id as string;
+    const c = await callItem(h, "booking", { resourceId: resource, startAt: "2026-12-01T02:00:00Z", title: "Servis aircond" });
+    // Another contact's confirmed booking.
+    const other = (await h.cleanup.query("insert into app.contact(org_id,name,phone_e164)values($1,'Orang Lain',$2)returning id", [h.orgA.id, fakePhone()]))
+      .rows[0].id as string;
+    await assert.rejects(close(h, h.staff, c.followUp.id, 1, "done", await booking(other)), /BOOKING_MISMATCH/);
+    // The item's own contact, but not confirmed.
+    await assert.rejects(close(h, h.staff, c.followUp.id, 1, "done", await booking(c.contactId, "requested")), /BOOKING_MISMATCH/);
+    // A booking id that does not exist.
+    await assert.rejects(close(h, h.staff, c.followUp.id, 1, "done", randomUUID()), /BOOKING_MISMATCH/);
+    // The item is untouched by the refusals; its own confirmed booking closes it.
+    const own = await booking(c.contactId);
+    assert.equal((await close(h, h.staff, c.followUp.id, 1, "done", own)).booking_id, own);
+    // An item with no contact cannot be closed with any booking.
+    const n = await callItem(h, "booking", { resourceId: resource, startAt: "2026-12-05T02:00:00Z", title: "Tiada kenalan" });
+    await h.cleanup.query("update app.follow_up set contact_id=null where id=$1", [n.followUp.id]);
+    await assert.rejects(close(h, h.staff, n.followUp.id, 1, "done", await booking(c.contactId)), /BOOKING_MISMATCH/);
+  } finally {
+    await h.close();
+  }
+});
+
+// Leftovers (2026-12-02): a request from a cut-off turn recorded again in a
+// later turn of the same call stays one item.
+async function nextTurn(h: Harness, c: { callId: string }) {
+  return (
+    await h.cleanup.query(
+      "insert into app.call_turn(org_id,call_id,client_turn_id,input,state,lease_token,lease_until)values($1,$2,$3,'Ya, betul.','running',$4,now()+interval '60 seconds')returning id",
+      [h.orgA.id, c.callId, randomUUID(), randomUUID()],
+    )
+  ).rows[0].id as string;
+}
+const failTurn = (h: Harness, turnId: string) =>
+  h.cleanup.query("update app.call_turn set state='failed',revision=revision+1 where id=$1", [turnId]);
+
+test("the same request from a failed turn and a later turn is one item", async () => {
+  const h = await createHarness();
+  try {
+    const resourceId = randomUUID();
+    const c = await liveCall(h);
+    const first = await callProposal(h, c, 0, "booking", { resourceId, startAt: "2026-12-01T02:00:00Z", title: "Servis" });
+    const handoff1 = await callProposal(h, c, 1, "handoff", { reason: "Mahu bercakap dengan pengurus" });
+    const msg1 = await callProposal(h, c, 2, "message", { text: "Sila  telefon semula esok." });
+    await failTurn(h, c.turnId);
+    const before = await followUps(h, "call_id=$1", [c.callId]);
+    assert.equal(before.length, 3);
+    const alertsBefore = (await h.cleanup.query("select count(*)::int n from app.follow_up_alert a join app.follow_up f on f.id=a.follow_up_id where f.call_id=$1", [c.callId])).rows[0].n;
+
+    const t2 = await nextTurn(h, c);
+    const second = await callProposal(h, { callId: c.callId, turnId: t2 }, 0, "booking", { resourceId, startAt: "2026-12-01T02:00:00Z", title: "Servis aircond" });
+    const handoff2 = await callProposal(h, { callId: c.callId, turnId: t2 }, 1, "handoff", { reason: "Pengurus" });
+    const msg2 = await callProposal(h, { callId: c.callId, turnId: t2 }, 2, "message", { text: "sila telefon semula esok." });
+    // A different time and a reworded message are new requests.
+    const later = await callProposal(h, { callId: c.callId, turnId: t2 }, 3, "booking", { resourceId, startAt: "2026-12-01T05:00:00Z", title: "Servis" });
+    const reworded = await callProposal(h, { callId: c.callId, turnId: t2 }, 4, "message", { text: "Tolong hubungi saya esok pagi." });
+    await completeCallTurn(h, t2);
+
+    const rows = await followUps(h, "call_id=$1", [c.callId]);
+    assert.equal(rows.length, 5);
+    const byProposal = new Map(rows.map((r) => [r.call_proposal_id, r]));
+    // The earlier items moved onto the later proposals, with their details.
+    for (const [old, now] of [[first, second], [handoff1, handoff2], [msg1, msg2]]) {
+      assert.ok(!byProposal.has(old));
+      const f = byProposal.get(now);
+      assert.ok(f);
+      assert.equal(f.id, before.find((b) => b.call_proposal_id === old).id);
+      assert.equal(f.revision, 2);
+      assert.equal((await h.cleanup.query("select state from app.call_proposal where id=$1", [old])).rows[0].state, "dismissed");
+      assert.equal((await h.cleanup.query("select state from app.call_proposal where id=$1", [now])).rows[0].state, "pending");
+    }
+    assert.equal(byProposal.get(second).details.title, "Servis aircond");
+    assert.ok(byProposal.has(later));
+    assert.ok(byProposal.has(reworded));
+    // Moving an item queues no email; the two new items do.
+    const alertsAfter = (await h.cleanup.query("select count(*)::int n from app.follow_up_alert a join app.follow_up f on f.id=a.follow_up_id where f.call_id=$1", [c.callId])).rows[0].n;
+    const perItem = alertsBefore / 3;
+    assert.equal(alertsAfter, alertsBefore + 2 * perItem);
+  } finally {
+    await h.close();
+  }
+});
+
+test("a closed earlier item, or one from a completed turn, is not reused", async () => {
+  const h = await createHarness();
+  try {
+    // Completed first turn: the agent saw it, so a second record is a second request.
+    const c = await callItem(h, "handoff", { reason: "Pengurus" });
+    const t2 = await nextTurn(h, c);
+    await callProposal(h, { callId: c.callId, turnId: t2 }, 0, "handoff", { reason: "Pengurus" });
+    await completeCallTurn(h, t2);
+    assert.equal((await followUps(h, "call_id=$1", [c.callId])).length, 2);
+
+    // Failed first turn whose item staff already closed: a new item.
+    const d = await liveCall(h);
+    const p1 = await callProposal(h, d, 0, "message", { text: "Telefon semula." });
+    await failTurn(h, d.turnId);
+    const [f1] = await followUps(h, "call_proposal_id=$1", [p1]);
+    await close(h, h.staff, f1.id, 1, "done");
+    const t3 = await nextTurn(h, d);
+    await callProposal(h, { callId: d.callId, turnId: t3 }, 0, "message", { text: "Telefon semula." });
+    await completeCallTurn(h, t3);
+    const rows = await followUps(h, "call_id=$1", [d.callId]);
+    assert.equal(rows.length, 2);
+    assert.equal(rows.find((r) => r.id === f1.id).state, "done");
+  } finally {
+    await h.close();
+  }
+});
