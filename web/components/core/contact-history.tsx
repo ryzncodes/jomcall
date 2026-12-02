@@ -3,7 +3,7 @@
 // of calls, chats, appointments, notes, consent and follow-ups, newest first
 // (docs/superpowers/specs/2026-11-24-contact-timeline-design.md). The
 // children (the appointments section) sit between the two.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TimelineEntry } from "../../../packages/contracts/src/contacts";
 import { useCore, useWords, useResource, Notice, Loading } from "./state";
 import { useExperience } from "../experience";
@@ -45,6 +45,10 @@ export function ContactHistory({
     ...(q ? { q } : {}),
   };
   const filtered = kind !== "all" || !!q;
+  // An older page that lands after the filter changed is dropped.
+  const filterKey = kind + "|" + q;
+  const currentKey = useRef(filterKey);
+  currentKey.current = filterKey;
   const first = useResource(
     () => client.execute("contactTimeline", { id: contactId, ...filter }),
     "contact-timeline|" + contactId + "|" + kind + "|" + q,
@@ -72,18 +76,20 @@ export function ContactHistory({
     if (!next || busy) return;
     setBusy(true);
     setError(undefined);
+    const sentKey = filterKey;
     try {
       const page = await client.execute("contactTimeline", {
         id: contactId,
         cursor: next,
         ...filter,
       });
+      if (currentKey.current !== sentKey) return;
       setOlder((o) => ({
         items: appendPage(o?.items ?? [], page.items),
         next: page.next,
       }));
     } catch (e) {
-      setError(e);
+      if (currentKey.current === sentKey) setError(e);
     } finally {
       setBusy(false);
     }
