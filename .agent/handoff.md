@@ -1,5 +1,27 @@
 # Handoff
 
+## 2026-12-02: merges #94 to #101, staging migrated and rebuilt, Valkey on a volume
+
+**What changed**
+- Every pull request #1 to #101 is now merged to `main` (#94 to #101 today). AGENTS.md "Current state" opens with a merge-status note; older "not merged" notes there are out of date.
+- Hosted staging is production for now (owner: "main = staging"). Vercel deploys the web from `main` on merge; the droplet (`/opt/jomcall`, Compose in `infra/hosted`) is rebuilt by hand.
+- Staging database: `20261202143000_follow_up_leftovers.sql` and `20261202160000_billing_notice_requeue.sql` applied with `npm run hosted:migrate` (owner typed the confirmation) before #98 merged.
+- Droplet: engine and agent rebuilt at `a0882be`; RUNBOOK step 20 done (Valkey data on `jomcall_redis-data`, SIP trunk `ST_EBAG4Xp25Nnz` and dispatch rule recreated with the same number and ranges).
+- RUNBOOK: the second "Step 20" (billing hardening) is renumbered Step 21; steps 20 and 21 carry done notes.
+
+**Verified (2026-12-02)**
+- Staging records both new migration versions; the six new functions exist; `jomcall_app` can execute `app_private.plan_phone_numbers(uuid)`.
+- `engine: ready` and `agent: ready` (hosted readiness inside the containers); all containers up, engine, agent and voice healthy; no billing notice or follow-up alert in the last 7 days, so nothing was stuck.
+- `sip-apply.ts --list` matched before and after the Valkey switch and after `docker compose restart redis`; SIP signalling listening on 5060 udp and tcp.
+
+**Not verified**
+- No real phone call since the Valkey change (owner will call later). If it fails: `docker compose logs --since 10m sip livekit agent`.
+- #97 signed-in path not seen in a browser; #100's two follow-up tests not re-run on a clean local database.
+
+**Next**
+- Owner: test call to the staging line.
+- Stale "not merged" wording inside older AGENTS.md entries could be rewritten entry by entry.
+
 ## 2026-11-26: AI call summaries (branch `feat/call-summary`, pull request not yet open, not merged)
 
 Design: `docs/superpowers/specs/2026-11-26-call-summary-design.md`. Plan: `docs/superpowers/plans/2026-11-26-call-summary.md`. One migration: `20261126100000_call_summary.sql`. Deviations: `NOTES.md`.
