@@ -1,6 +1,6 @@
 # Handoff
 
-## 2026-12-03: follow-up extras (branch `claude/follow-ups-outbound-ba97ba`, pull request open, not merged)
+## 2026-12-03: follow-up extras (branch `claude/follow-ups-outbound-ba97ba`, pull request #110, not merged)
 
 Design: `docs/superpowers/specs/2026-12-03-follow-up-extras-design.md` (decisions E1-E6 are the builder's calls, for the owner to read). One migration: `20261203130000_follow_up_extras.sql`. Outbound design (item 4, owner's answers recorded, nothing built yet): `docs/superpowers/specs/2026-12-03-outbound-design.md`.
 
