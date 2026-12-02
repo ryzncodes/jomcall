@@ -152,8 +152,45 @@ function callerForms(e164: string | null): string[] {
   return [...forms].filter((f) => f.length >= 7);
 }
 
+// Likely personal names and street addresses, in the Malaysian forms an
+// English or Bahasa Melayu summary would use. Case matters: a name or a
+// place name is capitalized, so "jalan sesak" (traffic), "taman permainan"
+// in a sentence, "the bin" and "no 2 sugar" pass. A business's own branch
+// address is caught too ("the Jalan Ampang branch"); the prompt already
+// forbids addresses, so a rejected summary only costs an attempt.
+const NAME = "[A-Z][\\p{Ll}'’-]+";
+// "Encik Ahmad", "Puan Siti", "Mr Tan", "Dr. Lim", "Datuk Seri Ali", "Uncle Lim".
+const HONORIFIC =
+  "(?:[Ee]ncik|[Ee]n\\.|[Pp]uan|[Pp]n\\.|[Cc]ik|[Tt]uan|[Mm]r|[Mm]rs|[Mm]s|[Mm]iss|[Mm]dm|[Mm]adam|[Dd]r|[Dd]oktor|[Dd]atuk|[Dd]ato['’]?|[Dd]atin|[Tt]an [Ss]ri|[Pp]uan [Ss]ri|[Hh]aji|[Hh]ajah|[Hh]j|[Uu]ncle|[Aa]unt(?:ie|y))";
+const NAME_RE = [
+  new RegExp(`\\b${HONORIFIC}\\.?(?: [Ss]eri)? ${NAME}`, "u"),
+  // "Ahmad bin Ali", "Siti binti Abu", "Kumar a/l Rajan".
+  new RegExp(`${NAME} (?:bin|binti|bte|bt\\.?|b\\.|a/l|a/p|s/o|d/o) ${NAME}`, "u"),
+  // "named Aisyah", "bernama Aisyah", "nama beliau ialah Aisyah", "name is Aisyah".
+  new RegExp(`\\b(?:named|bernama|dikenali sebagai) ${NAME}`, "u"),
+  new RegExp(`\\b(?:[Nn]ame|[Nn]ama)(?:nya| (?:dia|beliau|pemanggil|saya))? (?:is|was|ialah|adalah) ${NAME}`, "u"),
+];
+const ADDRESS_RE = [
+  // "Jalan Ampang", "Jln SS2/24", "Lorong 3", "Taman Melawati", "Persiaran Gurney".
+  new RegExp(
+    `\\b(?:Jalan|Jln\\.?|Lorong|Lrg\\.?|Taman|Tmn\\.?|Persiaran|Lebuh|Kampung|Kg\\.?) (?:[A-Z0-9][\\p{L}\\d/'’-]*)`,
+    "u",
+  ),
+  // "Gurney Road", "Main Street".
+  new RegExp(`${NAME} (?:Street|St\\.|Road|Rd\\.?|Avenue|Ave\\.?|Boulevard|Crescent)\\b`, "u"),
+  // "No. 12", "No 12A", "Lot 5", "Unit 3-2", "Blok A".
+  /\b(?:No\.?|Lot|Unit|Blok|Block) ?(?:\d+[A-Za-z]?(?:[-/]\d+)*|[A-Z]\b)/,
+  // A five-digit Malaysian postcode on its own.
+  /(?<![\d.,])\b\d{5}\b(?![\d.,])/,
+];
+
+function hasNameOrAddress(field: string): boolean {
+  return NAME_RE.some((re) => re.test(field)) || ADDRESS_RE.some((re) => re.test(field));
+}
+
 function hasDetail(field: string, forms: string[]): boolean {
   if (DIGIT_RUN.test(field) || IC.test(field) || EMAIL.test(field)) return true;
+  if (hasNameOrAddress(field)) return true;
   const digits = field.replace(/\D/g, "");
   return forms.some((f) => digits.includes(f));
 }

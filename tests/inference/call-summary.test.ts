@@ -84,6 +84,82 @@ test("detail guard with no caller number", () => {
   assert.equal(guardSummary(fields(), base({ callerE164: null })), null);
 });
 
+// Names and street addresses (Malaysian forms) in English, Bahasa Melayu and
+// Manglish-flavoured English. PERSONAL_DETAIL rows must be rejected; null rows
+// are ordinary business wording that must pass.
+const NAME_ADDRESS_TABLE: [string, "PERSONAL_DETAIL" | null][] = [
+  // Honorifics followed by a name.
+  ["Encik Ahmad asked about a car service.", "PERSONAL_DETAIL"],
+  ["Puan Siti wants to book a facial.", "PERSONAL_DETAIL"],
+  ["Pemanggil, Cik Aisyah, bertanya tentang harga.", "PERSONAL_DETAIL"],
+  ["Mr Tan asked for the price list.", "PERSONAL_DETAIL"],
+  ["Mrs. Kaur called about her order.", "PERSONAL_DETAIL"],
+  ["Ms Wong asked to reschedule.", "PERSONAL_DETAIL"],
+  ["Asked to see Dr. Lim on Saturday morning.", "PERSONAL_DETAIL"],
+  ["Datuk Seri Rahman asked for a quotation.", "PERSONAL_DETAIL"],
+  ["Uncle Lim asked whether the shop opens on Sunday lah.", "PERSONAL_DETAIL"],
+  ["Tuan Haji Osman meminta sebut harga.", "PERSONAL_DETAIL"],
+  ["Madam Chong wants the aircond serviced.", "PERSONAL_DETAIL"],
+  // Patronymics.
+  ["The caller is Ahmad bin Ali.", "PERSONAL_DETAIL"],
+  ["Pemanggil ialah Siti binti Abu.", "PERSONAL_DETAIL"],
+  ["Booking request for Kumar a/l Rajan.", "PERSONAL_DETAIL"],
+  // A name given outright.
+  ["A caller named Farid asked about prices.", "PERSONAL_DETAIL"],
+  ["Pemanggil bernama Nurul bertanya tentang pakej.", "PERSONAL_DETAIL"],
+  ["Nama pemanggil ialah Hafiz.", "PERSONAL_DETAIL"],
+  ["The caller said their name is Jason.", "PERSONAL_DETAIL"],
+  // Street addresses.
+  ["Gave their address at Jalan Ampang for the delivery.", "PERSONAL_DETAIL"],
+  ["Rumah di Jalan SS2/24, Petaling Jaya.", "PERSONAL_DETAIL"],
+  ["Lives in Taman Melawati.", "PERSONAL_DETAIL"],
+  ["Alamat di Lorong 3, Kampung Baru.", "PERSONAL_DETAIL"],
+  ["Delivery to Jln Bukit Bintang.", "PERSONAL_DETAIL"],
+  ["Address is No. 12, near the market.", "PERSONAL_DETAIL"],
+  ["Rumah No 12A di kawasan itu.", "PERSONAL_DETAIL"],
+  ["Unit 3-2 needs a plumber.", "PERSONAL_DETAIL"],
+  ["Lot 5 needs grass cutting.", "PERSONAL_DETAIL"],
+  ["Postcode 47301 for the delivery.", "PERSONAL_DETAIL"],
+  ["The house is on Gurney Road.", "PERSONAL_DETAIL"],
+  ["Persiaran Gurney apartment needs cleaning.", "PERSONAL_DETAIL"],
+  // Ordinary wording that must pass.
+  ["Gave their name and address for the delivery.", null],
+  ["Memberi nama dan alamat untuk penghantaran.", null],
+  ["Asked for directions; the caller was stuck in traffic.", null],
+  ["Bertanya arah jalan kerana jalan sesak.", null],
+  ["Asked whether the taman permainan nearby is open.", null],
+  ["Asked to book a slot for two people.", null],
+  ["No price was given; the caller will call back.", null],
+  ["Pemanggil akan telefon semula.", null],
+  ["Asked about the price of 10,000 km servicing.", null],
+  ["Asked about a promotion for RM10000 packages.", null],
+  ["Asked to speak to a doctor about a skin problem.", null],
+  ["Meminta untuk bercakap dengan doktor.", null],
+  ["Asked about the madam's facial package lah.", null],
+  ["Asked whether the unit is available for rent.", null],
+  ["Asked about Saturday morning and Friday at four in the afternoon.", null],
+  ["Reason unclear", null],
+  ["Sebab tidak jelas", null],
+  ["Asked about Hari Raya opening hours.", null],
+  ["Asked about the bin collection day.", null],
+  ["Asked for a quotation in Bahasa Melayu.", null],
+];
+
+test("name and address guard table", () => {
+  const i = base();
+  const wrong = NAME_ADDRESS_TABLE.filter(
+    ([t, want]) => guardSummary(fields({ reason_en: t }), i) !== want,
+  ).map(([t, want]) => `${want ?? "pass"}: ${t}`);
+  assert.deepEqual(wrong, []);
+});
+
+test("name and address guard is checked in the next step too", () => {
+  assert.equal(
+    guardSummary(fields({ next_step_ms: "Hubungi Encik Ahmad semula." }), base()),
+    "PERSONAL_DETAIL",
+  );
+});
+
 // Every claim (FALSE_SUCCESS) and paraphrase (null) from the brief and the
 // reviews of the false-success guard. A change that flips one fails here.
 const FALSE_SUCCESS_TABLE: [string, "FALSE_SUCCESS" | null][] = [
