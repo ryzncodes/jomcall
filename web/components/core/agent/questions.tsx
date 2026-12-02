@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CoreError } from "@/lib/core/client";
 import { queuedWrite, stored } from "@/lib/core/queued-write";
+import { Live } from "./live";
 import type { KnowledgeGap } from "../../../../packages/contracts/src/knowledge";
 import { useExperience } from "../../experience";
 import { Field } from "../field";
@@ -92,22 +93,24 @@ export function Questions() {
           </button>
         ))}
       </div>
-      {handled && (
-        <p role="status" className="agent-notice">
-          {w(
-            "That question was already answered or skipped by someone else. The list is up to date.",
-            "Soalan itu sudah dijawab atau dilangkau oleh orang lain. Senarai ini sudah dikemas kini.",
-          )}
-        </p>
-      )}
-      {savedNote && filter === "open" && (
-        <p role="status" className="core-success">
-          {w(
-            "Saved. Goes live when you publish.",
-            "Disimpan. Ia aktif apabila anda menerbitkan.",
-          )}
-        </p>
-      )}
+      <Live>
+        {handled && (
+          <p className="agent-notice">
+            {w(
+              "That question was already answered or skipped by someone else. The list is up to date.",
+              "Soalan itu sudah dijawab atau dilangkau oleh orang lain. Senarai ini sudah dikemas kini.",
+            )}
+          </p>
+        )}
+        {savedNote && filter === "open" && (
+          <p className="core-success">
+            {w(
+              "Saved. Goes live when you publish.",
+              "Disimpan. Ia aktif apabila anda menerbitkan.",
+            )}
+          </p>
+        )}
+      </Live>
       {list.error ? (
         <Notice error={list.error} />
       ) : !list.data ? (
@@ -171,7 +174,7 @@ function GapCard({
   const w = useWords(),
     { locale } = useExperience(),
     { client } = useCore(),
-    { agentId, queue, refreshChanges } = useAgentPage(),
+    { agentId, queue, refreshChanges, locked } = useAgentPage(),
     a = useAction();
   const answer = draft?.answer ?? "",
     topic = draft?.topic ?? "";
@@ -304,7 +307,8 @@ function GapCard({
       {gap.status === "open" ? (
         <>
           <Notice {...a} saved={false} />
-          <fieldset className="agent-lock" disabled={a.busy}>
+          {/* Also held while a restore runs (the queue refuses meanwhile). */}
+          <fieldset className="agent-lock" disabled={a.busy || locked}>
             <div className="builder-fields">
               <Field label={w("Your answer", "Jawapan anda")}>
                 <textarea
@@ -349,14 +353,16 @@ function GapCard({
               ? w("This answer was removed", "Jawapan ini telah dibuang")
               : gap.resolved_answer}
           </p>
-          {justSaved && (
-            <p role="status" className="core-success">
-              {w(
-                "Saved. Goes live when you publish.",
-                "Disimpan. Ia aktif apabila anda menerbitkan.",
-              )}
-            </p>
-          )}
+          <Live>
+            {justSaved && (
+              <p className="core-success">
+                {w(
+                  "Saved. Goes live when you publish.",
+                  "Disimpan. Ia aktif apabila anda menerbitkan.",
+                )}
+              </p>
+            )}
+          </Live>
         </>
       ) : (
         <p className="agent-gap-meta">

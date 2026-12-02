@@ -711,6 +711,7 @@ function ConversationView({
           {FollowUpInline && (
             <FollowUpInline
               items={detail.followUps}
+              more={detail.followUpsMore}
               openOnly
               load={async () => {
                 // The chat's own read, so its header and flag agree too.

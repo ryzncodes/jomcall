@@ -240,6 +240,9 @@ export type KnowledgeCore = {
   facts: KnowledgeFact[];
   rules: KnowledgeRule[];
   catalogue: { total: number; drafts: number; rows: CatalogueRow[] };
+  // Counts of what a publish now would make live: confirmed facts of active
+  // packs, enabled rules (pack defaults included) and confirmed prices.
+  live?: { facts: number; rules: number; prices: number };
 };
 export type KnowledgeGap = {
   id: string;

@@ -19,6 +19,7 @@ import { appConfig } from "./config.ts";
 import { database } from "./services.ts";
 import { cookie, setCookie, respond, failure, readBody } from "./http.ts";
 import { issueCsrf, requireMutation } from "./csrf.ts";
+import { clientAddress } from "./client-address.ts";
 const names = () => appConfig().cookies;
 export function authClient() {
   const c = appConfig();
@@ -75,14 +76,6 @@ const credentials = z
 // The one-time token in a confirmation or recovery link.
 const linkHash = z.string().regex(/^[a-f0-9]{40,128}$/);
 const rates = new Map<string, { count: number; until: number }>();
-// The platform's proxy sets these headers; the first hop is the client.
-function clientAddress(request: Request) {
-  const forwarded =
-    request.headers.get("x-real-ip") ??
-    request.headers.get("x-forwarded-for")?.split(",")[0] ??
-    "";
-  return forwarded.trim().slice(0, 64) || "unknown";
-}
 // Hosted mode with JOMCALL_SIGNUP_ALLOW set: the address must be on the list
 // or hold a pending invitation. The refusal never says which, and never shows
 // the list. A failed invitation lookup refuses too (fails closed).
@@ -97,12 +90,30 @@ async function requireSignupAllowed(email: string) {
   }
   if (!invited) throw new AppError("SIGNUP_NOT_ALLOWED", 403);
 }
+// The public pages ask whether this browser is signed in. A signed-out
+// visitor is the normal case there, so the answer is 200 with a null email,
+// never a 401 the browser would log as an error on every public page. With no
+// access cookie it answers at once, without asking the auth service. The app
+// keeps reading `/api/v1/session`, which still answers 401 when signed out.
+async function sessionProbe(request: Request) {
+  if (!cookie(request, names().access)) return respond({ email: null });
+  try {
+    const identity = await verifyIdentity(request);
+    return respond({ email: identity.confirmedEmail });
+  } catch (e) {
+    if (e instanceof AppError && e.status === 401)
+      return respond({ email: null });
+    throw e;
+  }
+}
 export async function handleAuth(request: Request) {
   try {
     const { origin, hosted } = appConfig();
     const action = new URL(request.url).pathname.split("/").at(-1)!;
     const auth = authClient();
     if (action === "csrf" && request.method === "GET") return issueCsrf();
+    if (action === "session" && request.method === "GET")
+      return await sessionProbe(request);
     if (["confirm", "recovery"].includes(action) && request.method === "GET") {
       const url = new URL(request.url);
       if ([...url.searchParams.keys()].some((k) => !["token_hash"].includes(k)))

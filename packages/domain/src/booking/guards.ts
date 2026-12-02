@@ -15,7 +15,7 @@ export async function guardFutureBookings(
       [ctx.orgId, locationId, resourceId ?? null],
     )
   ).rows;
-  const affected = rows.some(
+  const affected = rows.filter(
     (b) =>
       !schedule ||
       schedule.timezone !== KL ||
@@ -26,5 +26,7 @@ export async function guardFutureBookings(
           schedule,
         )),
   );
-  if (affected) throw new AppError("BOOKINGS_AFFECTED", 409);
+  // The count lets the hours screen say how many appointments are in the way.
+  if (affected.length)
+    throw new AppError("BOOKINGS_AFFECTED", 409, affected.length);
 }

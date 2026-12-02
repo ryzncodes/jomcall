@@ -1,8 +1,9 @@
 // Creates the LiveKit SIP inbound trunk and dispatch rule when they are
-// missing, with the same shape livekitSipConfig writes to files. For a
-// self-hosted LiveKit whose message bus keeps nothing on disk: after that
-// container restarts, the trunk and rule are gone and calls are rejected
-// until this runs again. It never changes or deletes what it finds.
+// missing, with the same shape livekitSipConfig writes to files. A
+// self-hosted LiveKit keeps both only in its message bus (Valkey). The hosted
+// Compose file keeps Valkey's data on a volume, so a restart keeps them; when
+// that volume is lost (a new server, `docker compose down -v`) calls are
+// rejected until this runs again. It never changes or deletes what it finds.
 import {
   PHONE_AGENT_NAME,
   PHONE_DISPATCH_METADATA,
@@ -15,7 +16,12 @@ export const SIP_TRUNK_NAME = "jomcall-inbound";
 // The part of livekit-server-sdk's SipClient this needs.
 export type SipApi = {
   listSipInboundTrunk(): Promise<
-    { sipTrunkId: string; name: string; numbers: string[] }[]
+    {
+      sipTrunkId: string;
+      name: string;
+      numbers: string[];
+      allowedAddresses?: string[];
+    }[]
   >;
   createSipInboundTrunk(
     name: string,
@@ -52,14 +58,16 @@ export async function ensureSipConfig(
   // Same checks as the file generator: E.164 numbers, at least one address.
   const numbers = livekitSipConfig(input).inboundTrunk.trunk
     .numbers as string[];
-  const same = (a: string[]) =>
-    a.length === numbers.length &&
-    [...a].sort().every((n, i) => n === numbers[i]);
+  // A trunk that already answers every number asked for counts as found,
+  // even when it holds more (phone-provision adds numbers to it one at a
+  // time), so a repeat run with only some of the numbers changes nothing.
+  const covers = (a: string[]) => numbers.every((n) => a.includes(n));
   const trunks = (await api.listSipInboundTrunk()).filter(
     (t) => t.name === SIP_TRUNK_NAME,
   );
-  let trunk = trunks.find((t) => same(t.numbers));
-  // A trunk of ours with other numbers is left for a person to decide on.
+  let trunk = trunks.find((t) => covers(t.numbers));
+  // A trunk of ours missing a number asked for is left for a person to
+  // decide on: adding it is phone-provision's job, never this one's.
   if (!trunk && trunks.length) throw Error("TRUNK_NUMBERS_DIFFER");
   const createdTrunk = !trunk;
   if (!trunk)
@@ -93,4 +101,28 @@ export async function ensureSipConfig(
     ruleId: rule.sipDispatchRuleId,
     created: { trunk: createdTrunk, rule: createdRule },
   };
+}
+
+export type SipConfigListing = {
+  trunks: { id: string; numbers: string[]; allowedAddresses: string[] }[];
+  rules: { id: string; trunkIds: string[] }[];
+};
+
+// Read only: our trunks (numbers and carrier address ranges, sorted) and the
+// dispatch rules that point at them. Print this before anything that could
+// recreate Valkey's data, so the same lists can be given back to
+// ensureSipConfig. Holds no key or password.
+export async function describeSipConfig(api: SipApi): Promise<SipConfigListing> {
+  const trunks = (await api.listSipInboundTrunk())
+    .filter((t) => t.name === SIP_TRUNK_NAME)
+    .map((t) => ({
+      id: t.sipTrunkId,
+      numbers: [...t.numbers].sort(),
+      allowedAddresses: [...(t.allowedAddresses ?? [])].sort(),
+    }));
+  const ids = new Set(trunks.map((t) => t.id));
+  const rules = (await api.listSipDispatchRule())
+    .filter((r) => r.trunkIds.some((id) => ids.has(id)))
+    .map((r) => ({ id: r.sipDispatchRuleId, trunkIds: r.trunkIds }));
+  return { trunks, rules };
 }

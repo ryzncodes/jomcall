@@ -480,6 +480,12 @@ contradict each other.
 - **Single root layout**: `<html lang>` is set before paint rather than by
   the server; `Content-Language` and the `lang` wrapper cover crawlers.
   Low risk; revisit later.
+  *Resolved 2026-12-02:* the app now has one root layout per top-level page
+  folder, all drawing `web/app/root-shell.tsx`; `web/app/ms/layout.tsx`
+  serves `<html lang="ms">` in the static HTML and the pre-paint script no
+  longer touches `lang`. Unmatched addresses use `app/global-not-found.tsx`
+  (`experimental.globalNotFound`). Moving between two root layouts (for
+  example `/login` to `/app`, or English to BM) is a full page load.
 - **Large diff in `web/`**: other open branches touching marketing files
   will conflict. Mitigation: the old components are deleted only at the end.
 - **BM quality**: no native review yet.

@@ -11,6 +11,7 @@ import {
   closureProblem,
   copyToOpenDays,
   dayProblem,
+  hoursLineOf,
   nextBlock,
   normalizeTime,
   presetOf,
@@ -21,6 +22,7 @@ import {
   type Interval,
   type Preset,
 } from "./rules";
+import { Live } from "./live";
 import type { createScheduleSync } from "./schedule-sync";
 
 export type Sync = ReturnType<typeof createScheduleSync>;
@@ -59,6 +61,7 @@ export function HoursWeek({ sync, branch }: { sync: Sync; branch: string }) {
   const s = sync.state();
   const first = useRef<HTMLInputElement>(null);
   const preset: Preset = presetOf(s.weekdays);
+  const line = hoursLineOf(s);
   const dayName = (d: number) => w(DAYS[d]![0], DAYS[d]![1]);
   const problemText = (p: ReturnType<typeof dayProblem>) =>
     p === "format"
@@ -165,14 +168,8 @@ export function HoursWeek({ sync, branch }: { sync: Sync; branch: string }) {
                   <strong>{dayName(d)}</strong>
                   <span>{open ? w("Open", "Buka") : w("Closed", "Tutup")}</span>
                 </label>
-                {state && (
-                  <span
-                    className="agent-day-state"
-                    role="status"
-                  >
-                    {state}
-                  </span>
-                )}
+                {/* Shown, not announced: the week's line below is. */}
+                {state && <span className="agent-day-state">{state}</span>}
               </div>
               {blocks.map((b, i) => {
                 const which = blocks.length > 1 ? ` ${i + 1}` : "";
@@ -281,14 +278,24 @@ export function HoursWeek({ sync, branch }: { sync: Sync; branch: string }) {
           </button>
         </div>
       )}
-      {s.conflicted && (
-        <p role="status" className="agent-notice">
-          {w(
-            "Someone else changed these hours. This shows the latest.",
-            "Orang lain telah mengubah waktu ini. Ini yang terkini.",
-          )}
-        </p>
-      )}
+      <Live>
+        {s.conflicted ? (
+          <p className="agent-notice">
+            {w(
+              "Someone else changed these hours. This shows the latest.",
+              "Orang lain telah mengubah waktu ini. Ini yang terkini.",
+            )}
+          </p>
+        ) : line !== "none" ? (
+          <p className="agent-day-state">
+            {line === "saving"
+              ? w("Saving hours…", "Menyimpan waktu…")
+              : line === "notSaved"
+                ? w("Hours not saved yet", "Waktu belum disimpan")
+                : w("Hours saved", "Waktu disimpan")}
+          </p>
+        ) : null}
+      </Live>
       <Closures sync={sync} branch={branch} />
     </div>
   );
@@ -333,8 +340,9 @@ function Closures({ sync, branch }: { sync: Sync; branch: string }) {
   return (
     <section className="agent-closures" aria-labelledby={`closed-${branch}`}>
       <h3 id={`closed-${branch}`}>{w("Closed dates", "Tarikh tutup")}</h3>
+      {/* Shown, not announced: the week's line above is. */}
       {unsaved && (
-        <p className="agent-day-state" role="status">
+        <p className="agent-day-state">
           {s.saving
             ? w("Saving…", "Menyimpan…")
             : w("Not saved", "Belum disimpan")}

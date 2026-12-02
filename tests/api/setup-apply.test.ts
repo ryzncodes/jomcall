@@ -431,6 +431,7 @@ test("a future booking outside the new hours refuses apply with BOOKINGS_AFFECTE
     const r = await x.apply([x.itemId(st, "schedule")]);
     assert.equal(r.status, 409, JSON.stringify(r.body));
     assert.equal(r.body.error.code, "BOOKINGS_AFFECTED");
+    assert.equal(r.body.error.count, 1);
     assert.deepEqual(await x.agentRow(), before.agent);
     assert.deepEqual(await x.schedule(), before.schedule);
     assert.deepEqual(await x.facts(), before.facts);

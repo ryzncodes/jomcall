@@ -8,6 +8,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { PRE_PAINT_SCRIPT, THEME_KEY } from "../../web/lib/theme-script.ts";
 import { PUBLIC_PAGES } from "../../web/lib/site.ts";
+import { ROOT_LAYOUTS } from "./root-layouts.ts";
 import { common } from "../../web/content/public/common.ts";
 import {
   FOOTER_PAGES,
@@ -121,8 +122,8 @@ test("every public.css rule is scoped to .public", () => {
   }
 });
 
-test("the root layout loads fonts locally and allows the theme script", () => {
-  const layout = readFileSync("web/app/layout.tsx", "utf8");
+test("the root shell loads fonts locally and allows the theme script", () => {
+  const layout = readFileSync("web/app/root-shell.tsx", "utf8");
   assert.match(layout, /suppressHydrationWarning/);
   assert.match(layout, /import "\.\/public\.css"/);
   assert.match(layout, /PRE_PAINT_SCRIPT/);
@@ -195,11 +196,24 @@ test("pre-paint script survives blocked storage", () => {
   assert.equal(run({ path: "/faq", search: "?theme=dark", storageThrows: true }).theme, "dark");
 });
 
-test("pre-paint script sets Bahasa Melayu on /ms pages only", () => {
-  assert.equal(run({ path: "/ms" }).lang, "ms");
-  assert.equal(run({ path: "/ms/" }).lang, "ms");
-  assert.equal(run({ path: "/ms/pricing" }).lang, "ms");
-  assert.equal(run({ path: "/pricing" }).lang, "en");
+// The language is served in the HTML (see the root layouts test below), so
+// the script never touches it.
+test("pre-paint script leaves the served language alone", () => {
+  for (const path of ["/ms", "/ms/", "/ms/pricing", "/pricing"])
+    assert.equal(run({ path }).lang, "en", path);
+});
+
+test("/ms pages are served with lang=\"ms\", every other root with lang=\"en\"", () => {
+  assert.match(readFileSync("web/app/ms/layout.tsx", "utf8"), /<RootShell lang="ms">/);
+  for (const dir of ROOT_LAYOUTS.filter((d) => d !== "ms"))
+    assert.match(readFileSync(`web/app/${dir}/layout.tsx`, "utf8"), /<RootShell lang="en">/, dir);
+  // Every top-level page folder has its own root layout; a new one without
+  // it fails the build, so this only keeps the list honest.
+  const top = readdirSync("web/app", { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !["api", "llms.txt"].includes(e.name))
+    .map((e) => e.name)
+    .sort();
+  assert.deepEqual(top, [...ROOT_LAYOUTS].sort());
 });
 
 test("pre-paint script leaves app pages alone", () => {

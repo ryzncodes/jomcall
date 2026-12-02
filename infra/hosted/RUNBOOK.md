@@ -373,7 +373,7 @@ Typed and browser voice tests only. Real callers wait for the phone line, the Go
 
 Full steps: `docs/research/phone-line-owner-steps.md`. Nothing here has been run against a carrier or a live SIP service.
 
-1. **LiveKit's SIP service runs on this server** (owner decision 2026-11-18). The Compose file has three parts for it: `sip` (`livekit/sip` v1.25.0, Apache-2.0, on the host's network), `redis` (Valkey 8.1, BSD-3-Clause, the message bus between LiveKit and the SIP service, nothing kept on disk) and a `redis` block in `livekit/livekit.yaml`. Before the first start:
+1. **LiveKit's SIP service runs on this server** (owner decision 2026-11-18). The Compose file has three parts for it: `sip` (`livekit/sip` v1.25.0, Apache-2.0, on the host's network), `redis` (Valkey 8.1, BSD-3-Clause, the message bus between LiveKit and the SIP service; since step 20 its data, including the SIP trunk and dispatch rule, is kept on the `redis-data` volume) and a `redis` block in `livekit/livekit.yaml`. Before the first start:
    - Create `/etc/jomcall/sip.env` (root, mode 0600) with `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET`, the same pair as in `voice.env`.
    - The SIP service listens on 5060 (UDP and TCP) and 10000-10200/udp (phone audio) on the server's public address. If a cloud firewall is in front of the server, open those ports there. LiveKit's signalling port 7880 and Valkey's 6379 are published on 127.0.0.1 only.
    - `docker compose up -d redis livekit sip`. LiveKit restarts, which ends any browser call in progress. [CHECK] `docker compose logs sip` shows "sip signaling listening on" for udp and tcp, and `docker compose logs livekit` shows "connecting to redis".
@@ -387,11 +387,11 @@ Full steps: `docs/research/phone-line-owner-steps.md`. Nothing here has been run
 
 Staging, 2026-11-19 (Twilio, owner's choice that day): steps 1, 2, 3 and 5 are done except the Vercel redeploy, and step 4 was done another way. What differed from the steps above:
 
-- Step 4: `npm run telephony:sip-config` refuses a hosted database and the server has no `lk` command line. The trunk and dispatch rule were created with `livekit-server-sdk` from inside the agent container (`SipClient.createSipInboundTrunk` with the number and Twilio's signalling ranges, then `createSipDispatchRule` with a callee rule, room prefix `call-`, `randomize`, and a room configuration that dispatches the agent `jomcall-voice` with metadata `{"channel":"phone"}`). Valkey keeps nothing on disk: after a restart of the `redis` container, create both again. Since 2026-11-20 there is a command for it, safe to repeat (it creates only what is missing and never changes or deletes a trunk): `docker compose exec -T -w /app agent node --import tsx scripts/hosted/sip-apply.ts --numbers <number in E.164> --allowed <carrier address ranges, comma separated>`.
+- Step 4: `npm run telephony:sip-config` refuses a hosted database and the server has no `lk` command line. The trunk and dispatch rule were created with `livekit-server-sdk` from inside the agent container (`SipClient.createSipInboundTrunk` with the number and Twilio's signalling ranges, then `createSipDispatchRule` with a callee rule, room prefix `call-`, `randomize`, and a room configuration that dispatches the agent `jomcall-voice` with metadata `{"channel":"phone"}`). Until step 20 Valkey kept nothing on disk, so a restart of the `redis` container lost both; since step 20 they survive restarts and container recreation, and are lost only with the `redis-data` volume (a new server, `docker compose down -v`). Since 2026-11-20 there is a command to create them again, safe to repeat (it creates only what is missing, counts a trunk that already holds every number given as found, and never changes or deletes a trunk); give it every number the trunk held (`--list`, step 20, prints them): `docker compose exec -T -w /app agent node --import tsx scripts/hosted/sip-apply.ts --numbers <number in E.164> --allowed <carrier address ranges, comma separated>`.
 - Step 5: the agent needs the build from pull request #56 or later. Earlier builds stop at start with `LOCAL_DATABASE_REQUIRED` when the phone line is on. In `agent.env`, `LIVEKIT_URL=ws://livekit:7880` works.
 - Twilio: Elastic SIP Trunking, one origination URI `sip:<server>:5060;transport=tcp`, Secure Trunking off, the number attached under the trunk's Numbers. A trial account failed both test calls at Twilio (`21264`) with a verified caller; plan on an upgraded account.
 - Port 5060 was probed by scanners within a day. Put the cloud firewall in place before leaving the line on. The rules, with the supplier's address ranges, are in `infra/hosted/firewall.md`.
-- The agent logs `PHONE_SIP_CONFIG_MISSING reason=NO_SIP_TRUNK` or `reason=NO_DISPATCH_RULE` at start and every five minutes while LiveKit has no trunk or rule (after a Valkey restart), and `PHONE_SIP_CONFIG_OK` once when they are back. Run the command above when it appears.
+- The agent logs `PHONE_SIP_CONFIG_MISSING reason=NO_SIP_TRUNK` or `reason=NO_DISPATCH_RULE` at start and every five minutes while LiveKit has no trunk or rule (after the `redis-data` volume is lost), and `PHONE_SIP_CONFIG_OK` once when they are back. Run the command above when it appears.
 
 ### A phone number for a customer (operator, costs money)
 
@@ -416,20 +416,24 @@ RUN="docker compose exec -T $T -w /app agent node --import tsx scripts/hosted/ph
 - `$RUN --buy <number> --label "<customer>" --allowed <the supplier ranges from firewall.md, comma separated>` buys it on the trunk and adds it to LiveKit's inbound trunk. Safe to repeat for the same number: it is not bought twice.
 - `$RUN --release <number>` releases it at Twilio.
 
-Then add the number to the customer's workspace (the command does not write to JomCall's database), and switch it off on their Phone numbers screen after a release. In hosted mode the server refuses a number added from the app (every number sits on one shared trunk, so a workspace that could add any number could answer another business's callers), so the operator adds the row, as the database owner in the SQL editor, with the owner's yes each time:
+Then put the number on the customer's workspace with `scripts/hosted/phone-assign.ts` (`npm run phone:assign`; the provision command does not write to JomCall's database), and switch it off on their Phone numbers screen after a release. In hosted mode the server refuses a number added from the app (every number sits on one shared trunk, so a workspace that could add any number could answer another business's callers), so the operator adds it, with the owner's yes each time. The command replaces the hand-written insert used until 2026-12-02, which had no plan check. It runs from a clean release folder on the owner's machine (not on the server), with the release env file `npm run hosted:migrate` uses, and asks for the same typed confirmation:
 
-```sql
-insert into app.phone_number(org_id, location_id, agent_id, e164, label)
-select o.id,
-       (select l.id from app.location l where l.org_id = o.id and l.primary_location and l.archived_at is null),
-       (select a.id from app.agent a where a.org_id = o.id order by a.created_at limit 1),
-       '<the number, +60...>', '<label>'
-from app.organization o where o.id = '<workspace id from the request email>';
+```bash
+npm run phone:assign -- --target staging --env-file ~/secure/release-staging.env --org <workspace id from the request email> --number <the number, +60...> --label "<customer>" --operator "<your name>"
 ```
+
+It writes in one transaction and refuses, changing nothing, when:
+
+- `PLAN_REQUIRED`: the workspace's plan includes no phone number (pay as you go, no plan, or a plan that stopped). The owner picks Starter or Growth on `/app/billing` first.
+- `NUMBER_LIMIT`: every number the plan includes is already active (Starter and Growth include one).
+- `NUMBER_IN_USE`: the number is active in another workspace.
+- `NO_LOCATION` / `NO_AGENT`: the workspace has no main branch or no agent.
+
+An unpaid plan still in grace counts as covering its number, as on the phone line. The number goes on the main branch and the published agent (else the oldest agent); the workspace's own switched-off row for the same number is switched back on instead of adding a second. Running it again for a number already on that workspace changes nothing. Each assignment is audited as `phone_number.assigned_by_operator`. It prints one JSON line; exit code 1 means refused or failed. Without `--target` it works only on the local database (`LOCAL_ADMIN_DATABASE_URL` on 127.0.0.1:54622).
 
 #### How a customer asks (migration `20261120100000_phone_number_request.sql`)
 
-An owner or admin on a plan that includes a number presses "Request my number" on the Phone numbers screen, with the area they would like and, optionally, their existing business number. The screen then says the number is being set up, usually within 2 working hours. Every five minutes the engine reads the open requests: it logs `PHONE_NUMBER_REQUESTED open=<n>` and, when `JOMCALL_OPERATOR_EMAIL` is set in `engine.env`, emails that address the workspace name and id, the area, the existing number and who asked, and again every 4 hours while the request stays open. **Set `JOMCALL_OPERATOR_EMAIL`, or nobody is told.** The insert above answers the request by itself (a trigger marks it ready when the number is active), and the engine then emails the workspace's owners that the number is ready (tried up to three times; a third failure logs `PHONE_REQUEST_READY_UNSENT`), with a link to the forwarding steps on the Phone numbers screen. The area is a wish only: a number's prefix must match the locality of the Twilio bundle's address.
+An owner or admin on a plan that includes a number presses "Request my number" on the Phone numbers screen, with the area they would like and, optionally, their existing business number. The screen then says the number is being set up, usually within 2 working hours. Every five minutes the engine reads the open requests: it logs `PHONE_NUMBER_REQUESTED open=<n>` and, when `JOMCALL_OPERATOR_EMAIL` is set in `engine.env`, emails that address the workspace name and id, the area, the existing number and who asked, and again every 4 hours while the request stays open. **Set `JOMCALL_OPERATOR_EMAIL`, or nobody is told.** The assign command answers the request by itself (a trigger marks it ready when the number is active), and the engine then emails the workspace's owners that the number is ready (tried up to three times; a third failure logs `PHONE_REQUEST_READY_UNSENT`), with a link to the forwarding steps on the Phone numbers screen. The area is a wish only: a number's prefix must match the locality of the Twilio bundle's address.
 
 Deploy order: apply the migration first (the web reads the new table as soon as it is deployed, and Vercel deploys on merge), then rebuild the engine.
 
@@ -540,7 +544,7 @@ Known limits: a body with placeholders is sent with made-up sample values ("Exam
 
 ## Step 17. Server check, load log and outside uptime check, [OWNER] once
 
-What it is: `infra/hosted/monitor.sh`, run by cron every five minutes on the server. Each run appends one line to `/var/log/jomcall/monitor.log` with the 1- and 5-minute load, CPU, available memory, swap, disk and each container's CPU and memory, so the effect of simultaneous calls can be read later (`grep -v PROBLEM /var/log/jomcall/monitor.log | tail`). It emails `JOMCALL_OPERATOR_EMAIL` through the engine's SMTP settings (both read from `/etc/jomcall/engine.env`, never printed) when a Compose service stops or turns unhealthy, when the agent reports `PHONE_SIP_CONFIG_MISSING` (a Valkey restart wiped the trunk: run the `sip-apply.ts` command in step 11), when available memory drops under 150 MB, when the 5-minute load passes 1.5 (the server has one CPU) or when the disk passes 85 percent; again every 6 hours while a problem lasts, and once when it clears. It restarts nothing. Limits can be changed with `MEM_MIN_MB`, `LOAD_MAX`, `DISK_MAX` and `REPEAT_SECONDS` on the cron line.
+What it is: `infra/hosted/monitor.sh`, run by cron every five minutes on the server. Each run appends one line to `/var/log/jomcall/monitor.log` with the 1- and 5-minute load, CPU, available memory, swap, disk and each container's CPU and memory, so the effect of simultaneous calls can be read later (`grep -v PROBLEM /var/log/jomcall/monitor.log | tail`). It emails `JOMCALL_OPERATOR_EMAIL` through the engine's SMTP settings (both read from `/etc/jomcall/engine.env`, never printed) when a Compose service stops or turns unhealthy, when the agent reports `PHONE_SIP_CONFIG_MISSING` (the trunk is gone, for example after the `redis-data` volume was lost: run the `sip-apply.ts` command in step 11 with the numbers from step 20's `--list`), when available memory drops under 150 MB, when the 5-minute load passes 1.5 (the server has one CPU) or when the disk passes 85 percent; again every 6 hours while a problem lasts, and once when it clears. It restarts nothing. Limits can be changed with `MEM_MIN_MB`, `LOAD_MAX`, `DISK_MAX` and `REPEAT_SECONDS` on the cron line.
 
 Install, once, after the change is on `main`:
 
@@ -602,7 +606,42 @@ Order matters. Vercel deploys the web from `main` on merge, and the new web read
 
 Known limits: the summary is written by a model and can be wrong; the owner can correct or clear it. No back-fill. Browser test calls and WhatsApp chats get none.
 
+## Step 20. Keep the phone line's SIP trunk across Valkey restarts, [OWNER], production change on the server
+
+Branch `fix/sip-persist` (pull request #96). Done on hosted staging on 2026-12-02: the trunk (one number, eight ranges) was listed, Valkey moved to the volume, the trunk and rule were created again with the same values and survived `docker compose restart redis`. No test call was made after it that day. Until now Valkey ran with nothing on disk, so every restart or recreation of the `redis` container (a reboot, a Docker update, `docker compose up` after a change to its settings) deleted LiveKit's SIP inbound trunk, with every phone number and the carrier's address ranges, and the dispatch rule. Every call was then refused until someone ran `sip-apply.ts` by hand with the full number list. The Compose file now keeps Valkey's data in an append-only file on the named volume `redis-data` (`--appendonly yes --appendfsync everysec`). The data is a few kilobytes. No migration, no image change, no new setting.
+
+Checked on a development machine only (2026-12-02, a throwaway Compose project with this file): a trunk with two numbers and a dispatch rule survived `docker compose restart redis`, and also a killed LiveKit followed by `docker compose up -d --force-recreate redis livekit`; LiveKit then started cleanly and created new rooms. A room left over from before the kill stayed listed and could be created again and deleted. Not checked: the SIP service reconnecting (it uses the host's network, which a Mac does not have), a real call after the change.
+
+Do this in one sitting, with the owner's yes for this step. Switching to the volume recreates the `redis` container, and the new, empty volume does not have the trunk, so the trunk is lost **once** during this step and must be created again from the list taken first.
+
+1. **[OWNER]** Check that no call is live: `select count(*) from app.call where state = 'active';` must return 0. Step 4 restarts LiveKit, which ends any browser test call, so make sure no one is running one.
+2. **[OWNER]** On the server, take the new code and rebuild only the agent (it carries the new `--list`; Valkey is not touched yet): `cd /opt/jomcall && git pull --ff-only && cd infra/hosted && JOMCALL_IMAGE_TAG=$(git rev-parse --short HEAD) docker compose up -d --build agent`.
+3. **[OWNER]** Write down what LiveKit holds now: `docker compose exec -T -w /app agent node --import tsx scripts/hosted/sip-apply.ts --list`. It prints one line per trunk with its `--numbers` and `--allowed` values; keep them for step 5. Compare the numbers with `select e164 from app.phone_number where active order by 1;`: a number in the database and not on the trunk was never wired (ask before adding it). If it prints `no jomcall-inbound trunk`, the trunk is already gone: take the numbers from that query and the ranges from `infra/hosted/firewall.md`.
+4. **[OWNER]** Switch Valkey to the volume, then reconnect LiveKit and the SIP service: `docker compose up -d redis && docker compose restart livekit sip`. [CHECK] `docker volume ls` lists `jomcall_redis-data`; `docker compose logs redis` shows "Creating AOF base file"; `docker compose logs --since 2m sip` shows no Redis error. (LiveKit reconnected by itself in the local check; the SIP service was not checked, hence the restart.)
+5. **[OWNER]** Create the trunk and rule again with the values from step 3: `docker compose exec -T -w /app agent node --import tsx scripts/hosted/sip-apply.ts --numbers <all numbers, comma separated> --allowed <address ranges, comma separated>`. It prints `created` for both. Then `sip-apply.ts --list` must show the same numbers and ranges as step 3.
+Between steps 4 and 5 the agent logs `PHONE_SIP_CONFIG_MISSING`, so the server check (step 17) may email a `sip-config` problem; that is expected, and it emails again once it clears.
+6. **[OWNER]** Within five minutes the agent logs `PHONE_SIP_CONFIG_OK` (`docker compose logs --since 10m agent | grep PHONE_SIP_CONFIG`). Make a test call to the line. Then `docker compose restart redis` and run `--list` once more: the trunk must still be there.
+
+[CHECK] A week later, or after the next reboot: `sip-apply.ts --list` still shows the trunk, and the server check (step 17) has sent no `sip-config` email.
+
+[ROLLBACK] Check out the previous `infra/hosted/docker-compose.yml`, `docker compose up -d redis`, `docker compose restart livekit sip`, then step 5 again (the trunk is lost again by going back to memory only). `docker volume rm jomcall_redis-data` removes the saved data.
+
+Known limits: the volume is on the same disk as everything else and is not in the nightly database backup; on a new server, or after `docker compose down -v`, the trunk is gone and step 5 is needed, with the numbers from the database. Up to one second of changes made just before a crash can be lost (`everysec`). LiveKit's room and participant records are now kept too; after a crash a room can stay listed until it is closed or created again (seen locally, harmless for calls, which each get a new room name).
+
 ---
+
+## Step 21. Billing hardening, [OWNER], applies a migration; then the engine is rebuilt
+
+Branch `feat/billing-hardening` (pull request #98). Done on hosted staging on 2026-12-02: migration applied, then merged as `a0882be`, then the engine rebuilt.
+
+1. **[OWNER]** Apply `20261202160000_billing_notice_requeue.sql` from a clean release folder: `npm run hosted:migrate -- --target staging --env-file ~/secure/release-staging.env`. It replaces `app_private.unsettled_outbox` and `app_private.fail_terminal_outbox` and adds `app_private.requeue_lost_outbox` and `app_private.plan_phone_numbers`. Apply it before the web deploys (Vercel deploys on merge): the new web calls `plan_phone_numbers` when an owner switches a number back on. Apply it before the engine rebuild: an engine from before this change marks a lost billing email failed and never sends it twice.
+2. **[OWNER]** After the merge, rebuild and restart the engine (`docker compose up -d --build engine`). From then on a billing email whose queue job was lost is sent once more (same operation id); a phone or WhatsApp refusal email from an earlier Kuala Lumpur day is skipped instead.
+3. The web changes deploy with Vercel on merge and need no setting: the payment webhook limit (10 refused deliveries per address per minute, then 429; signed deliveries are never limited), and on the Phone numbers screen switching a number back on is refused beyond the numbers the plan includes (`NUMBER_LIMIT`, or `PLAN_REQUIRED` with none).
+4. Phone numbers are assigned with `npm run phone:assign` from now on (step 11), not with SQL.
+
+[CHECK] read only, in the SQL editor: `select delivery_state, count(*) from app.billing_notice where created_at > now() - interval '7 days' group by 1;` A `pending` count that stays above zero for more than a few minutes after the rebuild means notices are still stuck.
+
+[ROLLBACK] roll the engine back to the previous image; the migration can stay (the old engine only marks lost notices failed).
 
 ## Moving web to Cloudflare Workers later — NOT DONE
 
@@ -611,7 +650,7 @@ Web stays on Vercel. It is kept swappable: application code uses no Vercel-only 
 1. A Next.js adapter for Workers (Cloudflare documents OpenNext and vinext; pick after checking support for this Next.js version).
 2. **Hyperdrive** (or an equivalent pooler) in front of Supabase for `APP_DATABASE_URL`: Workers open a new TCP connection per request, and the web path uses `pg`. The `JOMCALL_DATABASE_HOSTS` allow-list and TLS checks would have to accept the Hyperdrive host or binding.
 3. Node compatibility for `pg`, `node:crypto` and the Supabase client under `nodejs_compat`, checked by running `tests/hosting/web.test.ts` against the Workers runtime.
-4. Client address from `CF-Connecting-IP` instead of `x-real-ip` (one line in `web/lib/server/auth.ts`).
+4. Client address from `CF-Connecting-IP` instead of `x-real-ip` (one function in `web/lib/server/client-address.ts`, used by sign-in and the payment webhook limits).
 5. Secrets as Worker secrets, a staging and a production Worker, DNS switched from Vercel's CNAME to the Worker route, and a rollback that points DNS back at Vercel.
 
 ## Known gaps in this kit
@@ -624,6 +663,7 @@ Web stays on Vercel. It is kept swappable: application code uses no Vercel-only 
 - **Concurrency limit and Deepgram retention opt-out** (design §5.6) are not built.
 - **Voice image licence** (design §6.5): build on the server; never push publicly.
 - **Engine heartbeat to an uptime service** (design §5.9) is not built; the loopback health listener exists.
+- **Valkey's data** (SIP trunk and dispatch rule) is on the `redis-data` volume since step 20 and is not backed up; `sip-apply.ts --list` output and the `app.phone_number` table are the record to rebuild it from.
 - **LiveKit and Caddy** have never been started by this kit and have no container health checks.
 - **Staging speed measurement**: the twenty-turn script is local-only (step 5).
 - **Cloudflare Email Sending is in beta** and starts with a small daily quota. The SMTP sender remains as the fallback (`JOMCALL_MAIL_PROVIDER=smtp`).

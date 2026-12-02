@@ -51,6 +51,10 @@ export function errorText(error: unknown, ms = false, context?: ErrorContext) {
       "This workspace already has a phone number.",
       "Ruang kerja ini sudah mempunyai nombor telefon.",
     ],
+    NUMBER_LIMIT: [
+      "Every phone number your plan includes is already on. Switch one off first.",
+      "Semua nombor telefon dalam pelan anda sudah dihidupkan. Matikan satu dahulu.",
+    ],
     SLOT_UNAVAILABLE: [
       "Someone booked this time. Choose another slot.",
       "Waktu ini telah ditempah. Pilih waktu lain.",

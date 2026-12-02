@@ -241,3 +241,58 @@ test("paging past 50: the server's own next cursor returns the rest, none twice,
     await close();
   }
 });
+
+// Leftovers (2026-12-02): one item by id, open or closed, for ?item= links.
+test("one item by id: open and closed for its workspace, not found elsewhere", async () => {
+  const { h, get, post, close } = await setup();
+  try {
+    const { followUp, contactId } = await callItem(h);
+    const one = await get(h.staff, h.orgA.id, `/follow-ups/${followUp.id}`);
+    assert.equal(one.status, 200);
+    assert.equal(one.body.data.id, followUp.id);
+    assert.equal(one.body.data.state, "open");
+    assert.equal(one.body.data.contact.id, contactId);
+    await post(h.staff, h.orgA.id, `/follow-ups/${followUp.id}/close`, { expectedRevision: 1, state: "done" }, randomUUID());
+    const closed = await get(h.staff, h.orgA.id, `/follow-ups/${followUp.id}`);
+    assert.equal(closed.body.data.state, "done");
+    // The count path is still the count.
+    assert.equal((await get(h.staff, h.orgA.id, "/follow-ups/count")).body.data.open, 0);
+    assert.equal((await get(h.bob, h.orgB.id, `/follow-ups/${followUp.id}`)).status, 404);
+    assert.equal((await get(h.staff, h.orgA.id, `/follow-ups/${randomUUID()}`)).status, 404);
+    assert.equal((await get(h.staff, h.orgA.id, "/follow-ups/not-an-id")).status, 404);
+    await h.cleanup.query("update app.contact set deletion_pending=true where id=$1", [contactId]);
+    assert.equal((await get(h.staff, h.orgA.id, `/follow-ups/${followUp.id}`)).status, 404);
+  } finally {
+    await close();
+  }
+});
+
+// Leftovers (2026-12-02): the call page shows the first 50 items and says
+// when there are more.
+test("the call read caps its items at 50 and says there are more", async () => {
+  const { h, get, close } = await setup();
+  try {
+    const { callId } = await callItem(h);
+    assert.equal((await get(h.staff, h.orgA.id, `/calls/${callId}`)).body.data.followUpsMore, false);
+    const turnId = (
+      await h.cleanup.query(
+        "insert into app.call_turn(org_id,call_id,client_turn_id,input,state,lease_token,lease_until)values($1,$2,$3,'Lagi','running',$4,now()+interval '60 seconds')returning id",
+        [h.orgA.id, callId, randomUUID(), randomUUID()],
+      )
+    ).rows[0].id as string;
+    for (let step = 0; step < 50; step++)
+      await h.cleanup.query("insert into app.call_proposal(org_id,call_id,turn_id,step,kind,details)values($1,$2,$3,$4,'message',$5)", [
+        h.orgA.id,
+        callId,
+        turnId,
+        step,
+        JSON.stringify({ text: `Pesanan ${step}` }),
+      ]);
+    await h.cleanup.query("update app.call_turn set state='completed',completed_at=now(),revision=revision+1 where id=$1", [turnId]);
+    const detail = (await get(h.staff, h.orgA.id, `/calls/${callId}`)).body.data;
+    assert.equal(detail.followUps.length, 50);
+    assert.equal(detail.followUpsMore, true);
+  } finally {
+    await close();
+  }
+});

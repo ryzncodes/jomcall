@@ -20,6 +20,9 @@ export class AppError extends Error {
   constructor(
     public code: string,
     public status: number = 400,
+    // A number the screen may name, such as how many bookings are in the
+    // way. Never personal data; sent to the browser beside the code.
+    public count?: number,
   ) {
     super(code);
   }

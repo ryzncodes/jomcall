@@ -186,6 +186,7 @@ paths["/api/v1/jobs/{id}/download"] = {
 };
 for (const action of [
   "csrf",
+  "session",
   "signup",
   "login",
   "refresh",
@@ -195,13 +196,15 @@ for (const action of [
   "confirm",
   "recovery",
 ]) {
-  const get = ["csrf", "confirm", "recovery"].includes(action),
+  const get = ["csrf", "session", "confirm", "recovery"].includes(action),
     callback = ["confirm", "recovery"].includes(action);
   paths["/api/auth/" + action] = {
     [get ? "get" : "post"]: {
       operationId: "auth_" + action.replaceAll("-", "_"),
       security: [],
-      description: callback
+      description: action === "session"
+        ? "Public pages' signed-in check. Always 200 for a signed-out visitor: { email: null }; a valid access cookie gives { email }. The app reads /api/v1/session, which answers 401 when signed out."
+        : callback
         ? "Email link. GET spends nothing: it redirects to /open-link, whose button POSTs { tokenHash } here (same Origin and CSRF pair). Only token_hash accepted on GET. Never log this URL."
         : "Local Auth endpoint. POST requires same Origin and CSRF cookie/header pair.",
       parameters: callback

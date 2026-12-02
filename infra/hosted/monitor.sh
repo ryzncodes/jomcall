@@ -96,6 +96,8 @@ done
 
 # The agent logs PHONE_SIP_CONFIG_MISSING every five minutes while LiveKit has
 # no trunk or dispatch rule, and PHONE_SIP_CONFIG_OK once when they are back.
+# Valkey keeps them on the redis-data volume, so this should fire only after
+# that volume is lost (a new server, `docker compose down -v`) or by mistake.
 sip_last=$(docker compose logs --since 11m agent 2>/dev/null | grep -oE 'PHONE_SIP_CONFIG_(MISSING|OK)' | tail -1)
 if [ "$sip_last" = "PHONE_SIP_CONFIG_MISSING" ]; then
   problem "sip-config" "LiveKit has no SIP trunk or dispatch rule: phone calls are not answered. Run scripts/hosted/sip-apply.ts (RUNBOOK step 11)."

@@ -101,6 +101,24 @@ async function planIncludesNumber(tx: PoolClient, ctx: TenantContext) {
   ).rows[0].value === true;
 }
 
+// Hosted mode: switching a number back on must stay within the numbers the
+// plan includes, as the operator's assign command checks
+// (scripts/hosted/phone-assign-core.ts, same lock). A number already on is
+// left alone. Local mode keeps plan-less numbers for development and tests.
+async function requireNumberRoom(tx: PoolClient, ctx: TenantContext, id: string) {
+  await tx.query("select pg_advisory_xact_lock(hashtextextended('phone-assign:'||$1::text,0))", [ctx.orgId]);
+  const row = (await tx.query("select active from app.phone_number where org_id=$1 and id=$2", [ctx.orgId, id])).rows[0];
+  if (!row || row.active) return;
+  const included = Number(
+    (await tx.query("select app_private.plan_phone_numbers($1) as value", [ctx.orgId])).rows[0].value,
+  );
+  if (included <= 0) throw new AppError("PLAN_REQUIRED", 409);
+  const active = Number(
+    (await tx.query("select count(*)::int as n from app.phone_number where org_id=$1 and active", [ctx.orgId])).rows[0].n,
+  );
+  if (active >= included) throw new AppError("NUMBER_LIMIT", 409);
+}
+
 export async function phoneRoute(
   tx: PoolClient,
   ctx: TenantContext,
@@ -233,6 +251,7 @@ export async function phoneRoute(
         tx, ctx, key, "updatePhoneNumber", { id, ...v },
         async () => {
           await checkTargets(tx, ctx, v.locationId, v.agentId);
+          if (v.active && isHosted()) await requireNumberRoom(tx, ctx, id);
           const row = await guarded(tx, async () =>
             (
               await tx.query(
@@ -259,8 +278,10 @@ export async function phoneRoute(
     const after = parseCursor(v.cursor);
     const rows = (
       await tx.query(
-        `select ${LIST_SUMMARY} from app.call c left join app.call_summary s on s.org_id=c.org_id and s.call_id=c.id where c.org_id=$1 and ($2::timestamptz is null or (c.started_at,c.id)<($2,$3::uuid)) order by c.started_at desc,c.id desc limit $4`,
-        [ctx.orgId, after?.at ?? null, after?.id ?? null, limit + 1],
+        `select ${LIST_SUMMARY} from app.call c left join app.call_summary s on s.org_id=c.org_id and s.call_id=c.id where c.org_id=$1 and ($2::timestamptz is null or (c.started_at,c.id)<($2,$3::uuid))
+           and ($5::uuid is null or c.contact_id=$5) and ($6::text is null or ($6='known')=(c.contact_id is not null))
+         order by c.started_at desc,c.id desc limit $4`,
+        [ctx.orgId, after?.at ?? null, after?.id ?? null, limit + 1, v.contact ?? null, v.caller ?? null],
       )
     ).rows;
     return {
@@ -273,15 +294,23 @@ export async function phoneRoute(
     const id = uuid.parse(one[1]);
     const row = (
       await tx.query(
-        `select ${SUMMARY},disclosure_played_at,recording_enabled from app.call where org_id=$1 and id=$2`,
+        `select ${SUMMARY},disclosure_played_at,recording_enabled,contact_id from app.call where org_id=$1 and id=$2`,
         [ctx.orgId, id],
       )
     ).rows[0];
     if (!row) throw new AppError("NOT_FOUND", 404);
+    // Every role reads contacts, so every role gets the link to the caller's.
+    const { contact_id: contactId, ...callRow } = row;
+    const contact = contactId
+      ? ((
+          await tx.query("select id,name from app.contact where org_id=$1 and id=$2", [ctx.orgId, contactId])
+        ).rows[0] ?? null)
+      : null;
     // Words are for managers; RLS enforces the same, this keeps the shape clear.
     const words = ctx.role !== "staff";
     return {
-      ...row,
+      ...callRow,
+      contact,
       turns: words
         ? (
             await tx.query(
@@ -291,7 +320,7 @@ export async function phoneRoute(
           ).rows
         : null,
       // Every role: the follow-up items, from app.follow_up, not the proposals.
-      followUps: await followUpsOf(tx, ctx, "call", id),
+      ...(await followUpsOf(tx, ctx, "call", id).then((f) => ({ followUps: f.items, followUpsMore: f.more }))),
       // Every role: the summary never quotes the caller.
       summary: await aiSummary(tx, ctx, id),
     };

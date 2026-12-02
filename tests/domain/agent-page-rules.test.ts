@@ -28,8 +28,13 @@ import {
   closureProblem,
   weekToSend,
   mergeWeek,
+  mergeClosures,
+  sameClosures,
+  hoursLineOf,
+  knowsCounts,
   type Interval,
 } from "../../web/components/core/agent/rules.ts";
+import type { KnowledgeCore } from "../../packages/contracts/src/knowledge.ts";
 import {
   VOICE_PRESETS,
   voiceFor,
@@ -657,4 +662,80 @@ test("a day that runs to 24:00 is valid and reads sensibly", () => {
   assert.equal(dayError(day), null);
   assert.equal(dayError([{ start: "00:00", end: "24:00" }]), null);
   assert.equal(weekSummary([day, day, day, day, day, [], []]).en, "Mon to Fri 9:00 to 24:00");
+});
+
+test("changeLine words each hours op: an archived branch is not 'changed'", () => {
+  assert.deepEqual(
+    changeLine({ kind: "hours", op: "removed", label: "Cawangan Ipoh" }),
+    {
+      en: "Branch removed: Cawangan Ipoh",
+      ms: "Cawangan dibuang: Cawangan Ipoh",
+    },
+  );
+  assert.deepEqual(changeLine({ kind: "hours", op: "added", label: "Ipoh" }), {
+    en: "Opening hours added: Ipoh",
+    ms: "Waktu operasi ditambah: Ipoh",
+  });
+});
+
+test("mergeClosures lays the owner's changes on the other tab's list", () => {
+  const a = { date: "2099-01-01", reason: "" },
+    b = { date: "2099-02-01", reason: "" },
+    c = { date: "2099-03-01", reason: "" };
+  // Both tabs added different dates: both kept, sorted.
+  assert.deepEqual(mergeClosures([], [c], [a]), [a, c]);
+  // Both added the same date: once, the owner's label.
+  assert.deepEqual(
+    mergeClosures([], [{ ...a, reason: "Mine" }], [{ ...a, reason: "Theirs" }]),
+    [{ ...a, reason: "Mine" }],
+  );
+  // The owner removed a date the other tab relabelled: removed.
+  assert.deepEqual(mergeClosures([a, b], [b], [{ ...a, reason: "X" }, b]), [b]);
+  // The other tab removed a date the owner did not touch: removed.
+  assert.deepEqual(mergeClosures([a, b], [a, b], [b]), [b]);
+  // Untouched dates take the server's label.
+  assert.deepEqual(mergeClosures([a], [a], [{ ...a, reason: "S" }]), [
+    { ...a, reason: "S" },
+  ]);
+});
+
+test("sameClosures ignores order", () => {
+  const a = { date: "2099-01-01", reason: "" },
+    b = { date: "2099-02-01", reason: "x" };
+  assert.equal(sameClosures([a, b], [b, a]), true);
+  assert.equal(sameClosures([a, b], [a, { ...b, reason: "y" }]), false);
+  assert.equal(sameClosures([a], [a, b]), false);
+});
+
+test("hoursLineOf: one announced line for the week", () => {
+  const s = { saving: false, unsaved: false, error: undefined, invalid: [], saved: false };
+  assert.equal(hoursLineOf(s), "none");
+  assert.equal(hoursLineOf({ ...s, saving: true }), "saving");
+  assert.equal(hoursLineOf({ ...s, unsaved: true }), "notSaved");
+  assert.equal(hoursLineOf({ ...s, saved: true }), "saved");
+  // Errors and refused times have their own alerts.
+  assert.equal(hoursLineOf({ ...s, saving: true, error: new Error("x") }), "none");
+  assert.equal(hoursLineOf({ ...s, unsaved: true, invalid: [2] }), "none");
+});
+
+test("knowsCounts uses the server's live counts, else confirmed rows only", () => {
+  const core = {
+    revision: 1,
+    packs: [],
+    facts: [
+      { status: "confirmed" },
+      { status: "draft" },
+    ],
+    rules: [
+      { status: "confirmed", enabled: true },
+      { status: "confirmed", enabled: false },
+      { status: "draft", enabled: true },
+    ],
+    catalogue: { total: 5, drafts: 2, rows: [] },
+  } as unknown as KnowledgeCore;
+  assert.deepEqual(knowsCounts(core), { facts: 1, prices: 3, rules: 1 });
+  assert.deepEqual(
+    knowsCounts({ ...core, live: { facts: 4, prices: 3, rules: 9 } }),
+    { facts: 4, prices: 3, rules: 9 },
+  );
 });

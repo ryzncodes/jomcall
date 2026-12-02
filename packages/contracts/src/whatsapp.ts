@@ -222,5 +222,7 @@ export type ConversationDetail = ConversationSummary & {
   reply_outlook: ReplyOutlook;
   messages: ChatMessage[];
   followUps: FollowUp[];
+  // True when the chat has more items than followUps holds (the first 50).
+  followUpsMore: boolean;
 };
 export { uuid };

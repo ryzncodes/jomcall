@@ -4,6 +4,7 @@ import type {
   AgentChange,
   AgentSettings,
 } from "../../../../packages/contracts/src/core.ts";
+import type { KnowledgeCore } from "../../../../packages/contracts/src/knowledge.ts";
 import { voiceFor } from "../../../../packages/contracts/src/voices.ts";
 
 // An empty, old free-text or unknown voice is the voice the picker shows.
@@ -144,6 +145,21 @@ export function saveLineOf(s: {
   return s.status === "saved" ? "saved" : "none";
 }
 
+// The one announced line for a branch's hours (its rows show their own
+// state, unannounced). An error and a refused time have their own alerts.
+export function hoursLineOf(s: {
+  saving: boolean;
+  unsaved: boolean;
+  error: unknown;
+  invalid: readonly number[];
+  saved: boolean;
+}): "none" | "saving" | "saved" | "notSaved" {
+  if (s.error != null || s.invalid.length) return "none";
+  if (s.saving) return "saving";
+  if (s.unsaved) return "notSaved";
+  return s.saved ? "saved" : "none";
+}
+
 // The title of a fact made from an answered gap. It comes from the owner
 // (the topic, else the start of the answer), never from the customer's
 // question, so customer words are not copied into a published version.
@@ -227,6 +243,24 @@ export function gapConflictAction(
   return attempt === 0
     ? { kind: "retry", revision: g.revision }
     : { kind: "error" };
+}
+
+// Home's "What it knows" counts: what a publish now would make live. The
+// server's `live` counts include pack default rules and leave out draft
+// prices and facts of switched-off packs; an older server without them gets
+// the counts of confirmed rows.
+export function knowsCounts(core: KnowledgeCore): {
+  facts: number;
+  prices: number;
+  rules: number;
+} {
+  if (core.live) return core.live;
+  return {
+    facts: core.facts.filter((f) => f.status === "confirmed").length,
+    prices: core.catalogue.total - core.catalogue.drafts,
+    rules: core.rules.filter((r) => r.status === "confirmed" && r.enabled)
+      .length,
+  };
 }
 
 // ---- Opening hours ----
@@ -393,13 +427,41 @@ export function mergeWeek(
   );
 }
 
+// After the server's closed dates were read again: the other tab's list,
+// with this page's own changes since `before` laid on top, date by date.
+// A date the owner added or whose label they changed takes their version; a
+// date the owner removed goes, even if the other tab changed its label.
+// Dates the owner did not touch take the server's version. Sorted by date,
+// so the result compares equal to the server's list when nothing differs.
+export function mergeClosures(
+  before: Closure[],
+  draft: Closure[],
+  server: Closure[],
+): Closure[] {
+  const was = new Map(before.map((c) => [c.date, c.reason]));
+  const now = new Map(draft.map((c) => [c.date, c.reason]));
+  const out = new Map(server.map((c) => [c.date, c.reason]));
+  for (const [date] of was) if (!now.has(date)) out.delete(date);
+  for (const [date, reason] of now)
+    if (was.get(date) !== reason) out.set(date, reason);
+  return [...out]
+    .map(([date, reason]) => ({ date, reason }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+const byDate = (c: Closure[]) =>
+  [...c].sort((a, b) => a.date.localeCompare(b.date));
+
 // One day's blocks: equal times, whatever the order of a block's keys.
 export const sameDay = same;
 export const sameWeek = (a: Interval[][], b: Interval[][]) =>
   a.length === b.length && a.every((d, i) => same(d, b[i]!));
-export const sameClosures = (a: Closure[], b: Closure[]) =>
-  a.length === b.length &&
-  a.every((c, i) => c.date === b[i]!.date && c.reason === b[i]!.reason);
+// Equal lists of closed dates, in any order (a date appears at most once).
+export const sameClosures = (a: Closure[], b: Closure[]) => {
+  if (a.length !== b.length) return false;
+  const x = byDate(a),
+    y = byDate(b);
+  return x.every((c, i) => c.date === y[i]!.date && c.reason === y[i]!.reason);
+};
 
 // ---- Publish sheet ----
 
@@ -455,11 +517,24 @@ export function changeLine(
       ? { en: `${f.en} ${OP_EN[op]}`, ms: `${f.ms} ${OP_MS[op]}` }
       : { en: "Setting changed", ms: "Tetapan diubah" };
   }
-  if (kind === "hours")
+  if (kind === "hours") {
+    // "removed": the branch was archived in Settings; "added": a new branch,
+    // or a branch whose hours were never live.
+    if (op === "removed")
+      return {
+        en: `Branch removed: ${label}`,
+        ms: `Cawangan dibuang: ${label}`,
+      };
+    if (op === "added")
+      return {
+        en: `Opening hours added: ${label}`,
+        ms: `Waktu operasi ditambah: ${label}`,
+      };
     return {
       en: `Opening hours changed: ${label}`,
       ms: `Waktu operasi diubah: ${label}`,
     };
+  }
   if (kind === "pack") {
     const name = packName?.(label) || label;
     if (op === "added")

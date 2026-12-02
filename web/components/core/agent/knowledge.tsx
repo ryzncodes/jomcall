@@ -16,17 +16,20 @@ import { useAgentPage } from "./store";
 // page's queue, so none waits for the settings.
 export function Knowledge() {
   const w = useWords(),
-    { agentId, queue, reloadKey } = useAgentPage();
+    { agentId, queue, reloadKey, locked } = useAgentPage();
   return (
     <section className="agent-view" aria-labelledby="agent-knowledge-h">
       <h2 id="agent-knowledge-h">{w("What it knows", "Apa yang ejen tahu")}</h2>
-      <KnowledgeList />
-      <KnowledgeCoreEditor
-        agentId={agentId}
-        queue={queue}
-        reloadKey={reloadKey}
-        sections={["facts", "rules", "catalogue"]}
-      />
+      {/* Held while a restore runs (the queue refuses meanwhile). */}
+      <fieldset className="agent-lock" disabled={locked}>
+        <KnowledgeList />
+        <KnowledgeCoreEditor
+          agentId={agentId}
+          queue={queue}
+          reloadKey={reloadKey}
+          sections={["facts", "rules", "catalogue"]}
+        />
+      </fieldset>
     </section>
   );
 }

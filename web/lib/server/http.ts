@@ -26,10 +26,12 @@ export function respond(data: unknown, status = 200) {
 }
 export function failure(error: unknown) {
   let status = 500,
-    code = "INTERNAL_ERROR";
+    code = "INTERNAL_ERROR",
+    count: number | undefined;
   if (error instanceof AppError) {
     status = error.status;
     code = error.code;
+    count = error.count;
   } else if (error instanceof ZodError) {
     status = 422;
     code = "VALIDATION_ERROR";
@@ -70,7 +72,7 @@ export function failure(error: unknown) {
   return Response.json(
     {
       ok: false,
-      error: { code, message: code },
+      error: { code, message: code, ...(count === undefined ? {} : { count }) },
       requestId: crypto.randomUUID(),
     },
     {

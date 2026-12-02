@@ -27,6 +27,10 @@ export const callList = z
   .object({
     limit: z.coerce.number().int().min(1).max(100).optional(),
     cursor: z.string().max(200).optional(),
+    // One contact's calls, or only calls from a known contact or from an
+    // unknown caller (no contact matched the number, or it was withheld).
+    contact: uuid.optional(),
+    caller: z.enum(["known", "unknown"]).optional(),
   })
   .strict();
 
@@ -141,6 +145,10 @@ export type CallDetail = Omit<CallSummary, "reason_en" | "reason_ms"> & {
   turns: CallTurn[] | null;
   // Every role: the call's follow-up items.
   followUps: FollowUp[];
+  // True when the call has more items than followUps holds (the first 50).
+  followUpsMore: boolean;
   // Every role: the short summary, or null when the call has none.
   summary: CallAiSummary | null;
+  // Every role: the caller's contact when the number matched one.
+  contact: { id: string; name: string } | null;
 };

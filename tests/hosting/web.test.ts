@@ -239,6 +239,37 @@ test("a broken hosted setting is an error, never mock data", async () => {
   );
 });
 
+test("the public session probe answers a signed-out visitor with 200, not 401", async () => {
+  // No access cookie: answered at once, with no call to the auth service
+  // (this test has no network, so a call would fail the request).
+  hosted();
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    throw new Error("no network in this test");
+  }) as typeof fetch;
+  try {
+    const r = await handleAuth(new Request(ORIGIN + "/api/auth/session"));
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get("cache-control") ?? "", /no-store/);
+    const body = await r.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.data.email, null);
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = original;
+  }
+  // The app's own session read still refuses a signed-out caller.
+  const api = await dispatchCore(new Request(ORIGIN + "/api/v1/session"));
+  assert.notEqual(api.status, 200);
+  // Only GET: the probe is not a mutation.
+  const posted = await handleAuth(
+    new Request(ORIGIN + "/api/auth/session", { method: "POST" }),
+  );
+  assert.notEqual(posted.status, 200);
+});
+
 test("the health route reports mode and database without naming any value", async () => {
   set({ JOMCALL_MODE: "mock" });
   const mock = await handleHealth();

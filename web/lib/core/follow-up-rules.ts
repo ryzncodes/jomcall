@@ -170,3 +170,14 @@ export const CALENDAR_GONE: Pair = [
 // Sent on the window after any follow-up command succeeds, so the sidebar
 // count reads again without waiting for the next focus.
 export const FOLLOW_UPS_CHANGED = "jomcall:follow-ups-changed";
+// Which of the two follow-up entries the sidebar hides. Real workspaces
+// (local and hosted) show the queue, "To follow up", and hide the older
+// outbound "Follow-up", which is not built for them and whose name would sit
+// beside the queue's. The mock preview holds no real calls or chats, so it
+// keeps its outbound screen and hides the queue.
+export function followUpNavHidden(mode: "local" | "mock"): ("follow-ups" | "outbound")[] {
+  return mode === "local" ? ["outbound"] : ["follow-ups"];
+}
+
+// How often the sidebar reads the open count again while the page is visible.
+export const FOLLOW_UP_COUNT_POLL_MS = 60_000;

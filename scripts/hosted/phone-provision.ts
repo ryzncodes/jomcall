@@ -9,8 +9,10 @@
 //   ... phone-provision.ts --release +60312345678
 //
 // --buy spends money every month until the number is released. --release
-// gives the number up for good. Neither changes JomCall's database: add or
-// switch off the number on the customer's Phone numbers screen.
+// gives the number up for good. Neither changes JomCall's database: put a
+// bought number on the customer's workspace with scripts/hosted/phone-assign.ts
+// (checks the plan covers it), and switch a released one off on their Phone
+// numbers screen.
 import {
   RoomAgentDispatch,
   RoomConfiguration,
@@ -74,7 +76,7 @@ if (has("search")) {
     `${result.e164}: ${result.bought ? "bought" : "already held"}, ` +
       `${result.addedToTrunk ? "added to" : "already on"} LiveKit trunk ${result.trunkId}.`,
   );
-  console.log("Next: add this number on the customer's Phone numbers screen.");
+  console.log("Next: put it on the workspace with npm run phone:assign (RUNBOOK step 11).");
 } else if (has("release")) {
   const target = (await twilio.owned()).find(
     (n) => n.e164 === value("release"),

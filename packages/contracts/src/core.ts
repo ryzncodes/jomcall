@@ -391,6 +391,8 @@ export const commands = {
     empty,
     out<FollowUpCount>(),
   ),
+  // One item, open or closed (the ?item= link).
+  followUp: route("GET", "/follow-ups/:id", id, out<FollowUp>()),
   closeFollowUp: route(
     "POST",
     "/follow-ups/:id/close",

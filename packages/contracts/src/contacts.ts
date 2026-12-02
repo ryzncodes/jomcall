@@ -38,8 +38,22 @@ export const dncInput = z
   .strict();
 
 // One contact's history, newest first (contact timeline design, 2026-11-24).
+export const timelineKinds = [
+  "call",
+  "chat",
+  "booking",
+  "note",
+  "consent",
+  "follow_up",
+] as const;
 export const timelineInput = z
-  .object({ id: uuid, cursor: z.string().max(300).optional() })
+  .object({
+    id: uuid,
+    cursor: z.string().max(600).optional(),
+    // One kind only, and/or entries whose words contain the text.
+    kind: z.enum(timelineKinds).optional(),
+    q: z.string().trim().min(1).max(100).optional(),
+  })
   .strict();
 type Entry<K extends string, T> = { kind: K; id: string; at: string } & T;
 export type TimelineEntry =
@@ -53,6 +67,9 @@ export type TimelineEntry =
         duration_seconds: number | null;
         after_hours: boolean;
         transfer_result: string | null;
+        // The AI summary's reason once written, as on the call list.
+        reason_en: string | null;
+        reason_ms: string | null;
       }
     >
   // One entry per WhatsApp conversation, sorted by its latest message.

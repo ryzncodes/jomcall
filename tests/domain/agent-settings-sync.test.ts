@@ -397,8 +397,8 @@ test("a restore whose reload fails keeps the hold with reloadFailed for a retry"
 test("a restore whose job failed with a 500 can be tried again", async () => {
   const { sync } = restoreSetup({});
   await assert.rejects(
-    sync.restore(() =>
-      sync.queue.push({
+    sync.restore((raw) =>
+      raw.push({
         run: async () => {
           throw new Error("500");
         },
@@ -407,8 +407,8 @@ test("a restore whose job failed with a 500 can be tried again", async () => {
   );
   assert.equal(sync.held(), false);
   assert.equal(sync.status(), "error");
-  const again = await sync.restore(() =>
-    sync.queue.push({ run: async () => sync.queue.revision() + 1 }),
+  const again = await sync.restore((raw) =>
+    raw.push({ run: async () => raw.revision() + 1 }),
   );
   assert.equal(again, "restored");
 });
@@ -416,8 +416,8 @@ test("a restore whose job failed with a 500 can be tried again", async () => {
 test("a restore whose job conflicted can be tried again", async () => {
   const { sync } = restoreSetup({});
   await assert.rejects(
-    sync.restore(() =>
-      sync.queue.push({
+    sync.restore((raw) =>
+      raw.push({
         run: async () => {
           throw new Conflict();
         },
@@ -425,8 +425,8 @@ test("a restore whose job conflicted can be tried again", async () => {
     ),
   );
   assert.equal(sync.status(), "conflict");
-  const again = await sync.restore(() =>
-    sync.queue.push({ run: async () => sync.queue.revision() + 1 }),
+  const again = await sync.restore((raw) =>
+    raw.push({ run: async () => raw.revision() + 1 }),
   );
   assert.equal(again, "restored");
 });
@@ -441,8 +441,8 @@ test("an earlier failed non-settings job does not block a restore", async () => 
     })
     .catch(() => {});
   assert.equal(sync.status(), "error");
-  const r = await sync.restore(() =>
-    sync.queue.push({ run: async () => sync.queue.revision() + 1 }),
+  const r = await sync.restore((raw) =>
+    raw.push({ run: async () => raw.revision() + 1 }),
   );
   assert.equal(r, "restored");
 });
@@ -456,4 +456,55 @@ test("a failure during the restore's own flush still refuses it", async () => {
   sync.change({ greeting: "Belum" });
   assert.equal(await sync.restore(async () => {}), "unsaved");
   assert.equal(sync.held(), false);
+});
+
+test("other writes are refused while a restore holds the page, the restore's own write goes through", async () => {
+  let fail = true;
+  const { sync } = restoreSetup({ readFails: () => fail });
+  let refusedDuring: unknown;
+  let restoreWrote = false;
+  const r = await sync.restore(async (raw) => {
+    await sync.queue
+      .push({ run: async () => sync.queue.revision() + 1 })
+      .catch((e) => {
+        refusedDuring = e;
+      });
+    await raw.push({
+      run: async () => {
+        restoreWrote = true;
+        return raw.revision() + 1;
+      },
+    });
+  });
+  assert.equal(r, "reloadFailed");
+  assert.equal(restoreWrote, true);
+  assert.ok(refusedDuring instanceof Error);
+  assert.equal((refusedDuring as Error).message, "RESTORE_IN_PROGRESS");
+  // The draft was not read back yet: still refused.
+  await assert.rejects(
+    sync.queue.push({ run: async () => sync.queue.revision() + 1 }),
+    /RESTORE_IN_PROGRESS/,
+  );
+  fail = false;
+  await sync.reload();
+  let ran = false;
+  await sync.queue.push({
+    run: async () => {
+      ran = true;
+      return sync.queue.revision() + 1;
+    },
+  });
+  assert.equal(ran, true);
+});
+
+test("the page's queue passes idle, pending, revision and last through", async () => {
+  const { sync } = restoreSetup({});
+  assert.equal(sync.queue.pending(), false);
+  assert.equal(sync.queue.revision(), 1);
+  const p = sync.queue.push({ run: async () => 4 });
+  assert.equal(sync.queue.pending(), true);
+  assert.ok(sync.queue.last());
+  await sync.queue.idle();
+  await p;
+  assert.equal(sync.queue.revision(), 4);
 });
