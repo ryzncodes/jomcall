@@ -232,6 +232,19 @@ export class HttpCoreClient implements CoreClient {
     }
     return new Uint8Array(await r.arrayBuffer());
   }
+  // Every contact as a CSV file (owners and admins).
+  async exportContacts() {
+    const r = await this.fetcher("/api/v1/contacts/export", {
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "x-organization-id": this.options.orgId ?? "" },
+    });
+    if (!r.ok) {
+      await this.decode(r);
+      throw Error("DOWNLOAD_FAILED");
+    }
+    return r.blob();
+  }
   async download(id: string) {
     const r = await this.fetcher(
       "/api/v1/jobs/" + encodeURIComponent(id) + "/download",

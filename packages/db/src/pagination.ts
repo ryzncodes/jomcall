@@ -6,6 +6,11 @@ const params = z
     limit: z.coerce.number().int().min(1).max(100).default(25),
     search: z.string().max(200).default(""),
     cursor: z.string().max(2048).optional(),
+    // Contacts only: one tag, one lead status.
+    tag: z.string().trim().toLowerCase().min(1).max(32).optional(),
+    status: z
+      .enum(["new", "follow_up", "booked", "customer", "not_interested"])
+      .optional(),
   })
   .strict();
 const cursorShape = z
@@ -28,6 +33,13 @@ const tables = {
   topups: "billing_topup",
   receipts: "billing_receipt",
 } as const;
+// Filters ride in the cursor's search text, so a cursor never crosses into
+// a differently filtered list.
+function filterKey(p: { tag?: string; status?: string }) {
+  return p.tag === undefined && p.status === undefined
+    ? ""
+    : "|tag=" + (p.tag ?? "") + "|status=" + (p.status ?? "");
+}
 export async function page(
   tx: PoolClient,
   orgId: string,
@@ -49,7 +61,7 @@ export async function page(
     if (
       after.orgId !== orgId ||
       after.scope !== scope ||
-      after.search !== p.search
+      after.search !== p.search + filterKey(p)
     )
       throw new AppError("INVALID_CURSOR", 422);
   }
@@ -62,7 +74,18 @@ export async function page(
   if (p.search) {
     if (kind !== "contacts") throw new AppError("INVALID_SEARCH", 422);
     values.push("%" + p.search.replace(/[\\%_]/g, "\\$&") + "%");
-    where += ` and (name ilike $${values.length} or phone_e164 ilike $${values.length})`;
+    where += ` and (name ilike $${values.length} or phone_e164 ilike $${values.length} or email ilike $${values.length})`;
+  }
+  if (p.tag !== undefined || p.status !== undefined) {
+    if (kind !== "contacts") throw new AppError("INVALID_SEARCH", 422);
+    if (p.tag !== undefined) {
+      values.push(p.tag);
+      where += ` and $${values.length}=any(tags)`;
+    }
+    if (p.status !== undefined) {
+      values.push(p.status);
+      where += ` and lead_status=$${values.length}`;
+    }
   }
   if (after) {
     values.push(after.at, after.id);
@@ -85,7 +108,7 @@ export async function page(
           JSON.stringify({
             orgId,
             scope,
-            search: p.search,
+            search: p.search + filterKey(p),
             at: last._cursor_at,
             id: last.id,
           }),

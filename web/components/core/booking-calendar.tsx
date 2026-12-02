@@ -39,6 +39,7 @@ export function BookingCalendar({
   const { locale } = useExperience(),
     w = useWords(),
     copy = useBookingWords();
+  const agentLabel = w("Booked by the agent", "Ditempah oleh ejen");
   return (
     <div className="core-booking-agenda">
       <div
@@ -84,6 +85,7 @@ export function BookingCalendar({
                 <strong>{b.title}</strong>
                 <small>
                   {bookingTime(b.end_at, locale)} · {copy[b.status]}
+                  {b.source === "phone_agent" && " · " + agentLabel}
                 </small>
               </span>
               <span

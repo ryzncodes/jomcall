@@ -289,7 +289,10 @@ async function dispatch(request: Request, deps: CoreDeps) {
           key,
           new URL(request.url).searchParams,
         );
-        if (contactResult !== undefined) return respond(contactResult);
+        if (contactResult !== undefined)
+          return contactResult instanceof Response
+            ? contactResult
+            : respond(contactResult);
         const bootstrap = path.match(/^\/organizations\/([^/]+)\/bootstrap$/);
         if (bootstrap && method === "GET") {
           if (bootstrap[1] !== orgId) throw new AppError("NOT_FOUND", 404);

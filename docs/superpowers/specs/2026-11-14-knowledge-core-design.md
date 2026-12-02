@@ -203,3 +203,7 @@ The first item of section 12 is done on branch `feat/core-tools-on-channels`. Mi
 - Real calls and WhatsApp turns get the catalogue tool and record unanswered questions only when the published snapshot has packs. Snapshots without packs keep their prompt and tools unchanged (stored fixtures pin this).
 - A blank or over-long `lookup_catalogue` query now returns a not-found result marked invalid on the spoken and typed paths; it no longer fails the turn.
 - Still true: no hours section on these channels (the snapshot has no `context`); the gap log masks phone numbers and emails, not names.
+
+## Amendment (2026-12-03): gap ask retention and the score floor
+
+Migration `20261203100000_knowledge_retention.sql`. Gap asks are deleted after `app.knowledge_setting.gap_ask_days` (default 180) by `app_private.knowledge_retention()`, which the agent process calls once an hour; a gap whose last ask goes is deleted by the orphan trigger, resolved ones included (a fact saved from a gap stays). The catalogue floor (was 0.3 in SQL) is `app.knowledge_setting.catalogue_floor`, changed by an operator with SQL. Every catalogue lookup writes one `app.catalogue_lookup_stat` row (organization, time, best score also below the floor, rows returned; no text), kept `lookup_stat_days` (default 90); `app_private.catalogue_score_report(days)` gives the distribution for calibration. Steps: `infra/hosted/RUNBOOK.md` step A6.
