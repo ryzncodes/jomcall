@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { DotsThree } from "@phosphor-icons/react";
-import type { FollowUp, FollowUpPage } from "../../../packages/contracts/src/follow-up";
+import type { FollowUp } from "../../../packages/contracts/src/follow-up";
 import type { Member } from "../../../packages/contracts/src/core";
 import { Picker } from "@/components/picker";
 import { CoreError } from "@/lib/core/client";
@@ -44,8 +44,6 @@ const VIEWS: { id: View; label: [string, string] }[] = [
   { id: "mine", label: ["Mine", "Milik saya"] },
   { id: "done", label: ["Done", "Selesai"] },
 ];
-// How many pages a link to one item (?item=) reads before it says closed.
-const FIND_PAGES = 10;
 
 export function LocalFollowUps() {
   const w = useWords(),
@@ -67,6 +65,7 @@ export function LocalFollowUps() {
   const [undo, setUndo] = useState<FollowUp | null>(null);
   const [highlight, setHighlight] = useState<string>();
   const [linkClosed, setLinkClosed] = useState(false);
+  const [linkGone, setLinkGone] = useState(false);
   const [linkError, setLinkError] = useState<unknown>();
   // Items replaced by a command's answer until the next read shows them.
   const [patched, setPatched] = useState<Record<string, FollowUp>>({});
@@ -80,16 +79,15 @@ export function LocalFollowUps() {
     .filter((f) => (view === "done" ? f.state !== "open" : f.state === "open"));
   const next = extra ? extra.next : first.data?.next ?? null;
 
-  // Reads the open items, page by page, for one id.
-  async function findOpen(id: string): Promise<FollowUp | undefined> {
-    let cursor: string | undefined;
-    for (let i = 0; i < FIND_PAGES; i++) {
-      const page: FollowUpPage = await client.execute("followUps", { view: "open", ...(cursor ? { cursor } : {}) });
-      const hit = page.items.find((f) => f.id === id);
-      if (hit || !page.next) return hit;
-      cursor = page.next;
+  // One item by id, open or closed; undefined when it is gone (or belongs
+  // to another workspace). Other failures are thrown.
+  async function findOne(id: string): Promise<FollowUp | undefined> {
+    try {
+      return await client.execute("followUp", { id });
+    } catch (e) {
+      if (e instanceof CoreError && e.status === 404) return undefined;
+      throw e;
     }
-    return undefined;
   }
   const reloadAll = async () => {
     await Promise.all([first.reload(), count.reload()]);
@@ -97,27 +95,29 @@ export function LocalFollowUps() {
   };
   const { act, busy, said, clear } = useFollowUpCommand(async (id) => {
     await reloadAll();
-    return findOpen(id);
+    return findOne(id);
   });
 
-  // ?item=<id>: scroll to it and mark it, or say it is closed.
+  // ?item=<id>: scroll to it and mark it, or say it is closed or gone. An
+  // open item past the first page is read on its own and shown after it.
   const linkDone = useRef(false);
   useEffect(() => {
     if (!linked || linkDone.current || view !== "open" || !first.data) return;
     linkDone.current = true;
     void (async () => {
       let found = first.data!.items.find((f) => f.id === linked);
-      if (!found && first.data!.next) {
+      if (!found) {
         try {
-          found = await findOpen(linked);
-          if (found) setMore({ view: "open", items: [found], next: first.data!.next });
+          found = await findOne(linked);
         } catch (e) {
           // A failed read is not a closed item: say what went wrong.
           setLinkError(e);
           return;
         }
+        if (found?.state === "open") setMore({ view: "open", items: [found], next: first.data!.next });
       }
-      if (found) setHighlight(linked);
+      if (!found) setLinkGone(true);
+      else if (found.state === "open") setHighlight(linked);
       else setLinkClosed(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -174,6 +174,14 @@ export function LocalFollowUps() {
       {linkClosed && view === "open" && (
         <p className="core-hint" role="status">
           {w("This item is already closed.", "Item ini sudah ditutup.")}
+        </p>
+      )}
+      {linkGone && view === "open" && (
+        <p className="core-hint" role="status">
+          {w(
+            "This item is no longer available in this workspace.",
+            "Item ini tiada lagi dalam ruang kerja ini.",
+          )}
         </p>
       )}
       {linkError && view === "open" ? <Notice error={linkError} /> : null}

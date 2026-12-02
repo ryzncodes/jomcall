@@ -178,10 +178,18 @@ test("reopen leaves alone a booking that is not this item's contact's", async ()
     const theirs = (await post(f, f.h.alice, "/bookings", { ...f.input, contactId: other.id })).body.data;
     assert.equal((await post(f, f.h.alice, `/bookings/${theirs.id}/confirm`, { expectedRevision: 1 })).status, 200);
     const { followUp } = await callItem(f, f.contact.id, "booking", bookingDetails(f));
-    // Closed straight through the database function, as the owner, with a
-    // booking that belongs to another contact.
-    await f.h.sqlAsApp(f.h.alice, f.h.orgA.id, (tx) =>
-      tx.query("select app_private.follow_up_close($1,1,'done',$2)", [followUp.id, theirs.id]),
+    // The database function refuses a booking of another contact (since
+    // 2026-12-02)...
+    await assert.rejects(
+      f.h.sqlAsApp(f.h.alice, f.h.orgA.id, (tx) =>
+        tx.query("select app_private.follow_up_close($1,1,'done',$2)", [followUp.id, theirs.id]),
+      ),
+      /BOOKING_MISMATCH/,
+    );
+    // ...but an item closed that way before the fix may still exist.
+    await f.h.cleanup.query(
+      "update app.follow_up set state='done',closed_at=now(),booking_id=$2,revision=2 where id=$1",
+      [followUp.id, theirs.id],
     );
     const re = await post(f, f.h.alice, `/follow-ups/${followUp.id}/reopen`, { expectedRevision: 2 });
     assert.equal(re.status, 200, JSON.stringify(re.body));

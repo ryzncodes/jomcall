@@ -568,6 +568,7 @@ function CallDetail({ id }: { id: string }) {
       {!!c.followUps.length && FollowUpInline && (
         <FollowUpInline
           items={c.followUps}
+          more={c.followUpsMore}
           load={async () => (await client.execute("call", { id })).followUps}
         />
       )}

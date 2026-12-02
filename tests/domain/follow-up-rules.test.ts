@@ -17,6 +17,8 @@ import {
   needsReload,
   refusalWords,
   stateWords,
+  followUpNavHidden,
+  FOLLOW_UP_COUNT_POLL_MS,
 } from "../../web/lib/core/follow-up-rules.ts";
 
 const contact = { id: "c1", name: "Aisyah Contoh", phone: "+60123330001" };
@@ -130,4 +132,10 @@ test("refusal words: the brief's sentences, or the shared copy", () => {
   }
   assert.equal(refusalWords("CONTACT_REQUIRED", "confirm", true), undefined);
   assert.equal(refusalWords(null, "done", true), undefined);
+});
+
+test("the sidebar shows one follow-up entry per mode, and polls the count each minute", () => {
+  assert.deepEqual(followUpNavHidden("local"), ["outbound"]);
+  assert.deepEqual(followUpNavHidden("mock"), ["follow-ups"]);
+  assert.equal(FOLLOW_UP_COUNT_POLL_MS, 60_000);
 });

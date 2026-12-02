@@ -27,7 +27,7 @@ import { Brand, Controls, useExperience } from "../experience";
 import { HttpCoreClient } from "@/lib/core/client";
 import type { Channels } from "../../../packages/contracts/src/phone";
 import type { FollowUpCount } from "../../../packages/contracts/src/follow-up";
-import { FOLLOW_UPS_CHANGED } from "@/lib/core/follow-up-rules";
+import { FOLLOW_UPS_CHANGED, FOLLOW_UP_COUNT_POLL_MS, followUpNavHidden } from "@/lib/core/follow-up-rules";
 export type ActiveScreen =
   | "home"
   | "follow-ups"
@@ -79,8 +79,10 @@ export function WorkspaceChrome({
   // The getting-started link: owners and admins only (staff get 403 and
   // see nothing), read with the channels and on the same focus.
   const [firstRun, setFirstRun] = useState<FirstRun>();
-  // The open follow-ups, for every role; read on focus and after any
-  // follow-up command on this page. A failed read shows no number.
+  // The open follow-ups, for every role; read on focus, after any
+  // follow-up command on this page and every minute while the page is
+  // visible (new items arrive from calls and chats). A failed read shows
+  // no number.
   const [followUps, setFollowUps] = useState<FollowUpCount>();
   useEffect(() => {
     setChannels(undefined);
@@ -110,8 +112,12 @@ export function WorkspaceChrome({
     };
     window.addEventListener("focus", focus);
     window.addEventListener(FOLLOW_UPS_CHANGED, count);
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible") count();
+    }, FOLLOW_UP_COUNT_POLL_MS);
     return () => {
       alive = false;
+      clearInterval(poll);
       window.removeEventListener("focus", focus);
       window.removeEventListener(FOLLOW_UPS_CHANGED, count);
     };
@@ -204,14 +210,12 @@ export function WorkspaceChrome({
           // workspace has a connected WhatsApp number, not just the service.
           ...(channels?.live?.whatsapp ? [] : ["inbox"]),
           ...(channels?.integrations ? [] : ["integrations"]),
-          // Follow-up (outbound) is not built for real workspaces yet.
-          ...(hosted ? ["outbound"] : []),
+          ...followUpNavHidden("local"),
           // Opening hours live on the agent page here; mock keeps its screen.
           "hours",
           ...(workspace.complete && active !== "setup" ? ["setup"] : []),
         ]
-      : // The follow-up queue holds real calls and chats only.
-        ["follow-ups"];
+      : followUpNavHidden("mock");
   const navigation = all.filter((item) => !hidden.includes(item.key));
   const startSteps = firstRun ? stepsFrom({ manager: true, ...firstRun }) : undefined;
   const startDone = startSteps?.filter((x) => x.state === "done").length ?? 0;
