@@ -88,7 +88,7 @@ Order as documented for bookings: contact (`for share`, to read `deletion_pendin
 ### 5.6 Staff view and undo
 - Bookings page: agent bookings show "Booked by the agent on a call" / "Ditempah oleh ejen semasa panggilan" and link to the call. Cancel and Reschedule work as for any booking (existing commands, any active member).
 - Call page: the booking shows with its time and a link to Bookings.
-- Follow-up queue: a proposal that carries a confirmed booking must not become an open item offering Confirm booking (staff pressing it would book the slot twice or fail against the agent's own booking). The follow-up trigger belongs to the follow-up workstream: the change needed is that `follow_up_from_call_turn` creates such an item already `done`, with `booking_id`, so it shows in Done with the existing "Cancel booking and reopen". Whether it emails the owner: section 9 Q2.
+- Follow-up queue: a proposal that carries a confirmed booking must not become an open item offering Confirm booking (staff pressing it would book the slot twice or fail against the agent's own booking). The follow-up trigger belongs to the follow-up workstream: the change needed is that `follow_up_from_call_turn` creates such an item already `done`, with `booking_id`, so it shows in Done with the existing "Cancel booking and reopen". It emails the owner and admins (section 9 Q2), through the follow-up workstream's alert code.
 - Cancelling never contacts the caller (no outbound); the screen shows the caller's number so staff can phone them.
 
 ### 5.7 Prompt and tools
@@ -119,5 +119,5 @@ Bookings are already in the contact export and are deleted with the contact. `ca
 ## 9. Open questions for the owner
 Asked one at a time, highest impact first. The opt-in is the builder's default (per resource, off), not a question.
 - Q1. WhatsApp now or later? **Answered 2026-12-03: phone only this round; WhatsApp agent booking waits for the next round.**
-- Q2. Should an agent booking email the owner and admins?
+- Q2. Should an agent booking email the owner and admins? **Answered 2026-12-03: yes (option A), one email per agent booking to the owner and active admins, in the follow-up emails' no-customer-data style (kind, booking time, link). The follow-up workstream (F) builds it: a new alert reason `agent_booked`, fired when this branch's trigger inserts a `done` item with a `booking_id` and no `closed_by`, sent only while the booking is still confirmed.**
 - Q3. What the caller hears when booked.
