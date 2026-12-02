@@ -89,7 +89,7 @@ Run 6 had no wrong-language answer and 16 recorded proposals; median case time 2
 
 Browser check on the local app with a throwaway account and fictional workspace: the panel showed "Hosted model selected · text leaves this computer" and the OpenRouter notice above the send button; one English handoff request returned an English answer, pinned the session to `anthropic/claude-haiku-5.5` and recorded a handoff proposal. BM strings, mobile width and dark theme were not checked.
 
-Not done for this wiring: no test covers a rejected or missing key end to end (unit tests cover the client and provider selection).
+Not done for this wiring: no test covers a rejected or missing key end to end (unit tests cover the client and provider selection). Added 2026-12-02: `tests/engine/model-key.test.ts` (offline, in `npm run test:offline`) runs a typed turn through the worker's provider selection, client builder and text brain with a missing key and with a key a fake provider refuses (401 and 403, its error text echoing the key), and a spoken turn through the real Anthropic SDK with a refusing fake fetch: each fails `HOSTED_MODEL_REQUIRED` and no log line carries the key; a 503 stays `MODEL_UNAVAILABLE`.
 
 ## Commands
 
