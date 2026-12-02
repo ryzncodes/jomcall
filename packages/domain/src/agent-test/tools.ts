@@ -14,7 +14,16 @@ import {
 type ReadResult =
   | { kind: "knowledge"; items: KnowledgeHit[] }
   | { kind: "availability"; items: Slot[] };
-export type ToolResult = ReadResult | { kind: "proposal"; proposal: Proposal };
+export type ToolResult =
+  | ReadResult
+  | { kind: "proposal"; proposal: Proposal }
+  // Real phone calls only, on a resource that lets the agent book by itself
+  // (app_private.agent_book_from_call): confirmed, or the slot was just taken.
+  | {
+      kind: "booked";
+      booking: { id: string; resourceId: string; startAt: string; endAt: string; title: string };
+    }
+  | { kind: "slot_taken"; details: { resourceId: string; startAt: string; title: string } };
 export type ToolEffect =
   | ReadResult
   | {

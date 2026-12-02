@@ -104,6 +104,12 @@ export const phoneRules = [
   "handoff_to_human tries to transfer the call to staff when the business is open. If the result says the transfer did not go through, say sorry and offer to take a message. Never promise a call back at a particular time.",
 ].join(" ");
 
+// Added only when a resource at the call's location lets the agent book by
+// itself (booking_resource.agent_books), so the prompt of every other
+// business is unchanged. The structured result decides what is said.
+export const agentBookingRule =
+  "On this call book_slot can confirm a booking by itself. When its result has kind booked, the appointment IS booked in the business's calendar: this overrides the rule against saying booked, for that result only. Tell the caller plainly in one short sentence that they are booked, with the service, the day and the time. Do not mention a reminder, a message or a call from staff. When the result has kind proposal, say it is waiting for staff to confirm. When it has kind slot_taken, that time was just taken: say so and offer to check other times.";
+
 export function phonePolicy(deps: PhoneDeps): VoiceTurnPolicy {
   return {
     fastLane: false,
@@ -118,7 +124,11 @@ export function phonePolicy(deps: PhoneDeps): VoiceTurnPolicy {
         notes.push(
           "This caller asked not to be contacted. Do not offer a WhatsApp message, a follow-up or a call back.",
         );
-      return { stable: phoneRules, volatile: notes.join(" ") };
+      const resources: { agent_books?: boolean }[] = Array.isArray(envelope.resources) ? envelope.resources : [];
+      const stable = resources.some((r) => r.agent_books === true)
+        ? phoneRules + " " + agentBookingRule
+        : phoneRules;
+      return { stable, volatile: notes.join(" ") };
     },
     async runTool(access, step, call, envelope, core) {
       const info = envelope.call ?? {};

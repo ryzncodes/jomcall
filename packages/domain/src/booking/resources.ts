@@ -62,8 +62,8 @@ export async function saveResource(
         if (!v.active) await guardFutureBookings(tx, ctx, locationId, id);
         row = (
           await tx.query(
-            "update app.booking_resource set name=$3,duration_minutes=$4,active=$5,revision=revision+1 where org_id=$1 and id=$2 returning *",
-            [ctx.orgId, id, v.name, v.durationMinutes, v.active],
+            "update app.booking_resource set name=$3,duration_minutes=$4,active=$5,agent_books=coalesce($6,agent_books),revision=revision+1 where org_id=$1 and id=$2 returning *",
+            [ctx.orgId, id, v.name, v.durationMinutes, v.active, v.agentBooks ?? null],
           )
         ).rows[0];
       } else {

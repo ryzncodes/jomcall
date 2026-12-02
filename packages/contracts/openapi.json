@@ -5463,6 +5463,9 @@
                   "active": {
                     "type": "boolean"
                   },
+                  "agentBooks": {
+                    "type": "boolean"
+                  },
                   "expectedRevision": {
                     "type": "integer",
                     "exclusiveMinimum": 0,

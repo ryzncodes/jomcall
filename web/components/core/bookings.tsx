@@ -317,6 +317,7 @@ function ResourceForm({
   const [name, setName] = useState(resource?.name ?? ""),
     [duration, setDuration] = useState(resource?.duration_minutes ?? 30),
     [active, setActive] = useState(resource?.active ?? true),
+    [agentBooks, setAgentBooks] = useState(resource?.agent_books ?? false),
     [revision, setRevision] = useState(resource?.revision ?? 1);
   return (
     <form
@@ -331,6 +332,7 @@ function ResourceForm({
                 name,
                 durationMinutes: duration,
                 active,
+                agentBooks,
               })
             : client.execute("createBookingResource", {
                 locationId,
@@ -354,6 +356,7 @@ function ResourceForm({
             setName(resource.name);
             setDuration(resource.duration_minutes);
             setActive(resource.active);
+            setAgentBooks(resource.agent_books);
             setRevision(resource.revision);
           }}
         >
@@ -391,6 +394,27 @@ function ResourceForm({
             />
             {w("Accept new appointments", "Terima janji temu baharu")}
           </label>
+        )}
+        {resource && (
+          <>
+            <label className="core-checkbox">
+              <input
+                type="checkbox"
+                checked={agentBooks}
+                onChange={(e) => setAgentBooks(e.target.checked)}
+              />
+              {w(
+                "The agent may book free times itself on phone calls",
+                "Ejen boleh menempah masa kosong sendiri semasa panggilan telefon",
+              )}
+            </label>
+            <p className="core-hint">
+              {w(
+                "After the caller says yes to the time read back to them, the booking is confirmed in your JomCall calendar at once and listed as done in To follow up. When this is off, the agent leaves a request for staff to confirm.",
+                "Selepas pemanggil bersetuju dengan masa yang dibacakan semula, tempahan terus disahkan dalam kalendar JomCall anda dan disenaraikan sebagai selesai dalam Untuk disusuli. Jika ini dimatikan, ejen meninggalkan permintaan untuk disahkan oleh staf.",
+              )}
+            </p>
+          </>
         )}
         <button className="button button-dark">
           {w("Save resource", "Simpan sumber")}
@@ -444,6 +468,7 @@ function BookingDetail({
               w("Resource", "Sumber")}{" "}
             · Asia/Kuala_Lumpur
           </p>
+          {b.source === "phone_agent" && <AgentBooked callId={b.call_id} />}
           <BookingContact id={b.contact_id} />
           {moving ? (
             <BookingForm
@@ -543,6 +568,24 @@ function BookingDetail({
         </>
       )}
     </>
+  );
+}
+// A booking the agent confirmed on a real phone call (bookings-from-calls).
+function AgentBooked({ callId }: { callId: string | null }) {
+  const w = useWords(),
+    { href } = useExperience();
+  return (
+    <p className="core-hint">
+      {w("Booked by the agent on a phone call.", "Ditempah oleh ejen semasa panggilan telefon.")}
+      {callId && (
+        <>
+          {" "}
+          <a className="text-link" href={href(`/app/calls?call=${callId}`)}>
+            {w("View call", "Lihat panggilan")}
+          </a>
+        </>
+      )}
+    </p>
   );
 }
 function BookingContact({ id }: { id: string }) {
