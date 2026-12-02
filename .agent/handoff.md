@@ -1,5 +1,25 @@
 # Handoff
 
+## 2026-12-03: hosted admin write actions (backlog H2, branch `feat/hosted-admin-writes`, stacked on `feat/hosted-admin`)
+
+Migration `20261203170100_platform_admin_writes.sql`, after `20261203170000_platform_admin.sql` from H1. RUNBOOK step 23.
+
+**What changed**
+- A workspace's page on `/admin` gains Actions: assign a bought number (the rules of `npm run phone:assign`; refusals named on the page) and pause or resume its calls (a reason is required and kept in the operations audit only). Each asks once more before it runs.
+- `app_private.admin_assign_number` and `app_private.admin_set_calls_paused`, owned by `jomcall_platform`, start with the operator check and write the platform audit and the workspace's own audit log (operator shown to the customer as "JomCall operations").
+- The call log now says "Not answered: JomCall paused calls for this workspace. Contact JomCall support." (and in BM) for `CALLS_SUSPENDED`.
+
+**Verified (2026-12-03, local database only)**
+- `tests/db/platform-admin-writes.test.ts` 5 of 5: non-operator refused, second factor needed, plan rules and both audits, the same number row as the operator command, pause and resume with repeats unchanged, grants.
+- Browser, local app at 390 px: the refused assign (no plan) shows its reason; pause and resume on a made-up workspace; the Audit tab lists both.
+
+**Not verified**
+- A successful assign was not done in the browser (the local workspaces have no plan with a number); it is covered by the database tests.
+- Nothing on hosted staging.
+
+**Next**
+- Merge order: #112 first (its migration on staging before its merge), then this pull request rebased on `main` (its migration on staging before its merge).
+
 ## 2026-12-03: hosted admin, read only (backlog H1, branch `feat/hosted-admin`)
 
 Design and owner answers Q1-Q4: `docs/superpowers/specs/2026-12-03-hosted-admin-design.md`. One migration: `20261203170000_platform_admin.sql`.
