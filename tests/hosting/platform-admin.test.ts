@@ -67,3 +67,10 @@ test("/admin: the mock keeps its sample, others need an operator, never a static
   const api = readFileSync("web/lib/server/admin-api.ts", "utf8");
   assert.match(api, /if \(mode\(\) === "mock"\) throw NOT_FOUND\(\);/);
 });
+
+test("a call refused because an operator paused calls says so in English and BM", async () => {
+  const { outcomeText } = await import("../../web/lib/core/call-words.ts");
+  const call = { state: "refused", refusal: "CALLS_SUSPENDED", outcome: "refused" } as Parameters<typeof outcomeText>[0];
+  assert.match(outcomeText(call, (en) => en), /paused calls/);
+  assert.match(outcomeText(call, (_en, ms) => ms), /menghentikan sementara/);
+});

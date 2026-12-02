@@ -19,7 +19,12 @@ export function outcomeText(
               "Not answered: the wallet was empty. Top up in Billing.",
               "Tidak dijawab: dompet kosong. Tambah nilai di Bil & penggunaan.",
             )
-          : w("Not answered", "Tidak dijawab");
+          : c.refusal === "CALLS_SUSPENDED"
+            ? w(
+                "Not answered: JomCall paused calls for this workspace. Contact JomCall support.",
+                "Tidak dijawab: JomCall menghentikan sementara panggilan untuk ruang kerja ini. Hubungi sokongan JomCall.",
+              )
+            : w("Not answered", "Tidak dijawab");
   if (c.state === "active") return w("On the line", "Sedang dalam talian");
   const map: Record<string, [string, string]> = {
     answered: ["Answered", "Dijawab"],
