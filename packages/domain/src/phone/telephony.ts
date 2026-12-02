@@ -134,8 +134,9 @@ export function liveKitTelephony(config: TelephonyConfig): Telephony {
 }
 
 // The SIP service rejects every call until LiveKit holds an inbound trunk and
-// a dispatch rule. On a self-hosted server they live in a message bus that
-// keeps nothing on disk, so a restart of it silently loses both. This reads
+// a dispatch rule. On a self-hosted server they live only in the message bus
+// (Valkey); the hosted Compose file keeps its data on a volume, and losing
+// that volume silently loses both. This reads
 // how many exist, for a warning in the agent's log; it changes nothing.
 export type SipConfigCount = { trunks: number; rules: number };
 export async function readSipConfig(

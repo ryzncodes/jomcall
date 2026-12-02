@@ -151,7 +151,7 @@ The owner decided on 2026-11-18 that LiveKit's SIP service runs on the staging s
 What still matters:
 
 1. **RTP range.** Phone audio uses 10000-10200/udp, not the 10000 to 20000 of LiveKit's page. The firewall rule in section 5 uses that range.
-2. **Nothing on disk.** The inbound trunk and the dispatch rule live in Valkey. A restart of the `redis` container, a `docker compose down`, or a server reboot loses both, and calls then stop being answered until they are created again (section 7). The new trunk gets a new id, so the dispatch rule must be created again with it.
+2. **Nothing on disk** (true until RUNBOOK step 20, which keeps Valkey's data on the `redis-data` volume; after it, only a lost volume loses them). The inbound trunk and the dispatch rule live in Valkey. A restart of the `redis` container, a `docker compose down`, or a server reboot loses both, and calls then stop being answered until they are created again (section 7). The new trunk gets a new id, so the dispatch rule must be created again with it.
 3. **Memory.** The staging droplet has 2 GB and now runs two more containers. Check `docker stats` under a call.
 4. **LiveKit now depends on Valkey.** Browser voice tests go through it too. If Valkey is down, no call of either kind starts.
 5. **Open port.** The SIP service is on the host's network, so 5060 and the RTP range face the internet until the cloud firewall limits them (section 5).
@@ -345,7 +345,7 @@ JomCall's own per-minute costs (Deepgram, Google speech, Anthropic) are not reco
 ## 12. Risks and open questions
 
 1. **Never run against a live SIP service.** Participant lookup, attributes (`sip.trunkPhoneNumber`, `sip.callID`, `sip.phoneNumber`), room deletion as hang-up and REFER transfer are checked against documentation and types only.
-2. **The trunk and dispatch rule do not survive a restart.** Valkey keeps nothing on disk (section 4). After a reboot or a `docker compose down`, calls go unanswered until both are created again, and nothing warns anyone.
+2. **The trunk and dispatch rule do not survive a restart** (until RUNBOOK step 20; since then they survive restarts and are lost only with the `redis-data` volume). Valkey keeps nothing on disk (section 4). After a reboot or a `docker compose down`, calls go unanswered until both are created again, and nothing warns anyone.
 3. **The generator is local only and the server has no `lk` CLI** (section 7). The trunk and rule were made with a one-off SDK command that is not in the repository. Hand-written definitions can drift from the code's constants.
 4. **Trial account.** It fails inbound calls with `21264 From number not verified`. No call can be tested until the upgrade (T1).
 5. **Unencrypted SIP and RTP** between Twilio and the server. Callers' numbers and voices cross the internet in the clear on that leg. Fixing it needs verified TLS and SRTP support in self-hosted `livekit/sip`. A PDPA point for the lawyer before real callers.
