@@ -323,7 +323,7 @@ export function Publish() {
               <button
                 type="button"
                 className="button button-small button-dark"
-                disabled={busy || reading}
+                disabled={busy || reading || page.locked}
                 onClick={() => void publish()}
               >
                 {busy

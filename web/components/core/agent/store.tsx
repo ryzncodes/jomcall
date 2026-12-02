@@ -53,8 +53,9 @@ export type AgentPage = {
   locked: boolean;
   reloadFailed: boolean;
   // Sends the waiting edit, then runs the restore with settings edits held.
+  // `run` gets the raw queue: the page's `queue` refuses writes meanwhile.
   restore: (
-    run: () => Promise<unknown>,
+    run: (raw: Queue) => Promise<unknown>,
   ) => Promise<"unsaved" | "restored" | "reloadFailed">;
   invalid: (keyof AgentSettings)[];
   // True while an edit is not on the server: waiting, being sent, or failed.
@@ -178,6 +179,7 @@ function Store({
           changesTimer.current = setTimeout(refreshChanges, CHANGES_DELAY_MS);
         }
       },
+      refused: () => new CoreError("RESTORE_IN_PROGRESS", 423),
       onConflict: () => {
         setNotice(
           wordsRef.current(

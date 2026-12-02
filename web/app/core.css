@@ -3152,3 +3152,14 @@
   font-size: 10px;
   color: var(--secondary);
 }
+
+/* An empty live region stays in the accessibility tree but takes no space
+   (absolutely placed, so no flex or grid gap either). */
+.agent-live:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

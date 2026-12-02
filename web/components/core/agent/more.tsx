@@ -13,6 +13,7 @@ import {
 } from "../state";
 import { queuedWrite } from "@/lib/core/queued-write";
 import { useFieldEvents } from "./greeting";
+import { Live } from "./live";
 import { useAgentPage } from "./store";
 
 // Call types, written instructions and past versions.
@@ -25,12 +26,15 @@ export function More() {
   return (
     <section className="agent-view" aria-labelledby="agent-more-h">
       <h2 id="agent-more-h">{w("More", "Lagi")}</h2>
-      <KnowledgeCoreEditor
-        agentId={p.agentId}
-        queue={p.queue}
-        reloadKey={p.reloadKey + restored}
-        sections={["packs"]}
-      />
+      {/* Held with the settings while a restore runs. */}
+      <fieldset className="agent-lock" disabled={p.locked}>
+        <KnowledgeCoreEditor
+          agentId={p.agentId}
+          queue={p.queue}
+          reloadKey={p.reloadKey + restored}
+          sections={["packs"]}
+        />
+      </fieldset>
       <fieldset className="builder-fields agent-lock" disabled={p.locked}>
         <Field
           label={w("Written instructions", "Arahan bertulis")}
@@ -58,7 +62,7 @@ function History({ onRestored }: { onRestored: () => void }) {
     w = useWords(),
     a = useAction(),
     p = useAgentPage(),
-    { agentId, queue, settings } = p;
+    { agentId, settings } = p;
   const [cursor, setCursor] = useState<string>(),
     [compare, setCompare] = useState<Version>(),
     [confirm, setConfirm] = useState<string>(),
@@ -70,8 +74,8 @@ function History({ onRestored }: { onRestored: () => void }) {
   async function restore(v: Version) {
     setUnsaved(false);
     const outcome = await a.run(() =>
-      p.restore(() =>
-        queuedWrite(queue, (expectedRevision, key) =>
+      p.restore((raw) =>
+        queuedWrite(raw, (expectedRevision, key) =>
           client.execute(
             "restore",
             { id: agentId, versionId: v.id, expectedRevision },
@@ -94,14 +98,16 @@ function History({ onRestored }: { onRestored: () => void }) {
     <div className="builder-fields">
       <h3>{w("Past versions", "Versi lalu")}</h3>
       <Notice error={a.error} />
-      {a.saved && !a.error && !unsaved && (
-        <p className="core-success" role="status">
-          {w(
-            "Restored to your draft. Publish to make it live.",
-            "Dipulihkan ke draf anda. Terbitkan untuk mengaktifkannya.",
-          )}
-        </p>
-      )}
+      <Live>
+        {a.saved && !a.error && !unsaved && (
+          <p className="core-success">
+            {w(
+              "Restored to your draft. Publish to make it live.",
+              "Dipulihkan ke draf anda. Terbitkan untuk mengaktifkannya.",
+            )}
+          </p>
+        )}
+      </Live>
       {unsaved && (
         <p role="alert">
           {w(

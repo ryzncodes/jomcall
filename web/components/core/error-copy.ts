@@ -15,7 +15,7 @@ const overrides: Record<ErrorContext, Record<string, [string, string]>> = {
     ],
   },
   hours: {
-    // The server does not say how many appointments are in the way.
+    // Used when the server names no count (see countedCopy).
     BOOKINGS_AFFECTED: [
       "Some appointments fall outside these hours. Move or cancel them under Bookings, then save again.",
       "Ada janji temu di luar waktu ini. Alihkan atau batalkannya di Tempahan, kemudian simpan semula.",
@@ -82,6 +82,27 @@ export function errorKey(error: unknown): string {
   return "OFFLINE";
 }
 
+// A screen's wording that names the number the server sent with the code.
+function countedCopy(
+  error: unknown,
+  code: string,
+  context?: ErrorContext,
+): [string, string] | undefined {
+  const n = error instanceof CoreError ? error.count : undefined;
+  if (!n) return undefined;
+  if (context === "hours" && code === "BOOKINGS_AFFECTED")
+    return n === 1
+      ? [
+          "1 appointment falls outside these hours. Move or cancel it under Bookings, then save again.",
+          "1 janji temu di luar waktu ini. Alihkan atau batalkannya di Tempahan, kemudian simpan semula.",
+        ]
+      : [
+          `${n} appointments fall outside these hours. Move or cancel them under Bookings, then save again.`,
+          `${n} janji temu di luar waktu ini. Alihkan atau batalkannya di Tempahan, kemudian simpan semula.`,
+        ];
+  return undefined;
+}
+
 // [English, Bahasa Melayu] for errorText: a screen's own wording, then the
 // shared table, then (for a proxy's page only) the wording above. An app
 // code no table names is shown as its words, exactly as before.
@@ -92,6 +113,7 @@ export function chooseCopy(
   context?: ErrorContext,
 ): [string, string] {
   return (
+    countedCopy(error, code, context) ??
     contextCopy(code, context) ??
     table[code] ??
     (error instanceof ProxyError ? proxyCopy[code] : undefined) ?? [
@@ -105,6 +127,12 @@ export function chooseCopy(
 // does not word. A guard test lists every code the server throws and fails
 // when one a person can meet has no sentence here or there.
 export const moreCopy: Record<string, [string, string]> = {
+  // Raised in the browser only: the agent page refuses writes while a past
+  // version is being restored.
+  RESTORE_IN_PROGRESS: [
+    "A past version is being restored. Wait for it to finish, then try again.",
+    "Versi lalu sedang dipulihkan. Tunggu sehingga selesai, kemudian cuba lagi.",
+  ],
   INVALID_CREDENTIALS: [
     "That email or password is not right. Check them and try again.",
     "E-mel atau kata laluan itu tidak betul. Semak dan cuba lagi.",

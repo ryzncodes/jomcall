@@ -3,7 +3,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { useCore, useWords, useResource } from "../state";
 import { useExperience } from "../../experience";
 import { useAgentPage } from "./store";
-import { statusOf, weekSummary, type View } from "./rules";
+import { knowsCounts, statusOf, weekSummary, type View } from "./rules";
 
 // The agent page's home: what the agent is doing now, four rows into the
 // parts an owner changes, and Try it / Publish changes at the bottom.
@@ -182,10 +182,13 @@ export function Home() {
           core.error
             ? failed
             : core.data
-              ? w(
-                  `${core.data.facts.filter((f) => f.status === "confirmed").length} facts · ${core.data.catalogue.total} prices · ${core.data.rules.filter((r) => r.status === "confirmed" && r.enabled).length} rules`,
-                  `${core.data.facts.filter((f) => f.status === "confirmed").length} fakta · ${core.data.catalogue.total} harga · ${core.data.rules.filter((r) => r.status === "confirmed" && r.enabled).length} peraturan`,
-                )
+              ? (() => {
+                  const c = knowsCounts(core.data);
+                  return w(
+                    `${c.facts} ${c.facts === 1 ? "fact" : "facts"} · ${c.prices} ${c.prices === 1 ? "price" : "prices"} · ${c.rules} ${c.rules === 1 ? "rule" : "rules"}`,
+                    `${c.facts} fakta · ${c.prices} harga · ${c.rules} peraturan`,
+                  );
+                })()
               : loading,
         )}
         {row(

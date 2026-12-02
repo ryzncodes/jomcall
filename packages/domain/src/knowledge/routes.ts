@@ -17,7 +17,7 @@ import {
 import { audit, command } from "../../../db/src/receipts.ts";
 import { manager } from "../authorization.ts";
 import { packById, packIds, packSummaries } from "../packs/index.ts";
-import { enforceCoreLimits, factText } from "./snapshot.ts";
+import { enforceCoreLimits, factText, loadCore } from "./snapshot.ts";
 import { catalogueSearchText, lookupKeys } from "./text.ts";
 
 const SHOWN_ROWS = 500;
@@ -115,9 +115,17 @@ export async function knowledgeRoute(
         "select count(*)::int as total,count(*) filter(where status='draft')::int as drafts from app.catalogue_row where org_id=$1 and agent_id=$2",
       )
     ).rows[0];
+    // What the agent would use if published now: confirmed facts of active
+    // packs, pack defaults plus the owner's rules, confirmed prices.
+    const live = await loadCore(tx, ctx.orgId, agentId);
     return {
       revision: a.revision as number,
       packs: a.packs,
+      live: {
+        facts: live.facts.length,
+        rules: live.rules.length,
+        prices: (counts.total as number) - (counts.drafts as number),
+      },
       facts: (await q("select * from app.knowledge_fact where org_id=$1 and agent_id=$2 order by created_at,id")).rows,
       rules: (await q("select * from app.knowledge_rule where org_id=$1 and agent_id=$2 order by created_at,id")).rows,
       catalogue: {

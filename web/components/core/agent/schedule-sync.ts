@@ -9,6 +9,7 @@ import {
   type QueueStatus,
 } from "../../../lib/core/save-queue.ts";
 import {
+  mergeClosures,
   mergeWeek,
   sameClosures,
   sameWeek,
@@ -62,6 +63,8 @@ export function createScheduleSync(o: {
   let weekdays = copyWeek(o.initial.weekdays);
   let closures = copyClosures(o.initial.closures);
   let saving = false;
+  // A save landed since the owner's last change (for the announced line).
+  let saved = false;
   let error: unknown;
   let conflicted = false;
   // The owner changed something (not just opened or tidied a row). On a
@@ -94,8 +97,7 @@ export function createScheduleSync(o: {
       // Someone else saved: untouched days take their version, typed days
       // keep the owner's text.
       weekdays = mergeWeek(server.weekdays, weekdays, fresh.weekdays);
-      if (sameClosures(closures, server.closures))
-        closures = copyClosures(fresh.closures);
+      closures = mergeClosures(server.closures, closures, fresh.closures);
       server = fresh;
       return { revision: fresh.revision, same: false };
     },
@@ -130,15 +132,26 @@ export function createScheduleSync(o: {
         run: async (revision, key) => {
           // Built once, on the first try: a retry after a lost answer sends
           // the same body under the same key.
-          body ??= build();
+          if (!body) {
+            // A branch that never had hours: its "saved" week is only the
+            // empty default, so a day with a time still being typed would be
+            // sent as closed. Nothing is sent until every day can be.
+            if (
+              server.revision === 0 &&
+              weekToSend(weekdays, server.weekdays).invalid.length
+            )
+              return server.revision;
+            body = build();
+          }
           if (sameBody(body, server) && !(server.revision === 0 && touched))
             return server.revision;
           lastSent = body;
-          const saved = clean(await o.send(body, revision, key));
-          server = saved;
+          const result = clean(await o.send(body, revision, key));
+          server = result;
+          saved = true;
           notify();
           o.onSaved?.();
-          return saved.revision;
+          return result.revision;
         },
       })
       // The outcome reaches the page through onStatus.
@@ -151,23 +164,34 @@ export function createScheduleSync(o: {
       weekdays,
       closures,
       saving,
+      saved,
       error,
       conflicted,
       invalid: weekToSend(weekdays, server.weekdays).invalid,
-      // Typed text that the server does not hold yet.
+      // Typed text that the server does not hold yet; on a branch that
+      // never had hours, also a choice equal to the empty default.
       unsaved:
         !sameWeek(weekdays, server.weekdays) ||
-        !sameClosures(closures, server.closures),
+        !sameClosures(closures, server.closures) ||
+        (server.revision === 0 && touched),
     }),
-    setWeek(next: Interval[][]) {
-      if (!sameWeek(next, weekdays)) touched = true;
+    // `chosen`: the owner picked this week even if it equals what is shown
+    // (a copy of a branch closed every day onto a branch with no hours).
+    setWeek(next: Interval[][], chosen = false) {
+      if (chosen || !sameWeek(next, weekdays)) {
+        touched = true;
+        saved = false;
+      }
       weekdays = copyWeek(next);
       error = undefined;
       conflicted = false;
       notify();
     },
     setClosures(next: Closure[]) {
-      if (!sameClosures(next, closures)) touched = true;
+      if (!sameClosures(next, closures)) {
+        touched = true;
+        saved = false;
+      }
       closures = copyClosures(next);
       error = undefined;
       conflicted = false;
@@ -185,8 +209,7 @@ export function createScheduleSync(o: {
       if (queue.pending() || queue.revision() !== before || fresh.revision < queue.revision())
         return;
       weekdays = mergeWeek(server.weekdays, weekdays, fresh.weekdays);
-      if (sameClosures(closures, server.closures))
-        closures = copyClosures(fresh.closures);
+      closures = mergeClosures(server.closures, closures, fresh.closures);
       server = fresh;
       queue.setRevision(fresh.revision);
       notify();

@@ -170,7 +170,8 @@ export function Hours({ editable, refreshChanges, store: given }: Props) {
             setChosen(location.id);
             setAdding(false);
             if (copy) {
-              s.setWeek(copy);
+              // Chosen, so a main branch closed every day is copied too.
+              s.setWeek(copy, true);
               s.save();
             }
             void list.reload();
@@ -197,7 +198,7 @@ export function Hours({ editable, refreshChanges, store: given }: Props) {
       ) : (
         <>
           {sync.state().server.revision === 0 && (
-            <p className="agent-notice" role="status">
+            <p className="agent-notice">
               {w("Hours not set yet", "Waktu belum ditetapkan")}
             </p>
           )}
