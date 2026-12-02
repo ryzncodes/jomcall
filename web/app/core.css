@@ -3135,6 +3135,14 @@
   border: 1px solid var(--line);
   border-radius: 5px;
 }
+/* The ring goes on the bordered box, not inside it. */
+.core-timeline-filter .crm-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.core-timeline-filter .crm-search input:focus-visible {
+  outline: none;
+}
 .core-timeline > .core-timeline-detail {
   font-size: 12px;
   margin: 6px 0 0;
@@ -3158,6 +3166,14 @@
 }
 .core-call-contact {
   overflow-wrap: anywhere;
+}
+.core-call-contact p {
+  margin: 0 0 6px;
+}
+.core-call-contact-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
 }
 
 .directory-row small.call-reason {

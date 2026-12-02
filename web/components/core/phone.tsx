@@ -578,16 +578,19 @@ function CallDetail({ id }: { id: string }) {
         {when(c.started_at, ms)} · {seconds(c.duration_seconds)} · {outcomeText(c, w)}
       </p>
       {c.contact && (
-        <p className="core-call-contact">
-          {w("Contact", "Kenalan")}: <strong>{c.contact.name}</strong> ·{" "}
-          <a className="text-link" href={href(`/app/contacts?contact=${c.contact.id}`)}>
-            {w("Open contact", "Buka kenalan")}
-          </a>{" "}
-          ·{" "}
-          <a className="text-link" href={href(`/app/calls?contact=${c.contact.id}`)}>
-            {w("All their calls", "Semua panggilannya")}
-          </a>
-        </p>
+        <div className="core-call-contact">
+          <p>
+            {w("Contact", "Kenalan")}: <strong>{c.contact.name}</strong>
+          </p>
+          <p className="core-call-contact-links">
+            <a className="text-link" href={href(`/app/contacts?contact=${c.contact.id}`)}>
+              {w("Open contact", "Buka kenalan")}
+            </a>
+            <a className="text-link" href={href(`/app/calls?contact=${c.contact.id}`)}>
+              {w("All their calls", "Semua panggilannya")}
+            </a>
+          </p>
+        </div>
       )}
       <p>
         {c.disclosure_played_at
