@@ -624,6 +624,12 @@ export const commands = {
     out<KnowledgeCore>(),
   ),
   setup: route("GET", "/agents/:id/setup", id, out<Setup>()),
+  // The agent page's "Add from a document" (2026-12-03): an import session,
+  // apart from guided setup's. Every setup command below also answers under
+  // `/agents/:id/import…` for that session (the web client rewrites the path),
+  // except answers; apply never merges packs there. Starting one returns the
+  // open import session when there is one.
+  startImport: route("POST", "/agents/:id/import", id, out<Setup>()),
   startSetup: route(
     "POST",
     "/agents/:id/setup",

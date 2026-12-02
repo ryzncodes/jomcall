@@ -122,6 +122,10 @@ type Store = {
 };
 const StoreContext = createContext<Store>({} as never);
 export const useSetup = () => useContext(StoreContext);
+// True when the stages run as "Add from a document" on the agent page (an
+// import session: bring and review only, no interview, no business type).
+const ImportContext = createContext(false);
+export const useImporting = () => useContext(ImportContext);
 
 // A field's value is sent 600 ms after the last change, or at once when the
 // field is left or the owner moves on. With `debounce: false` a change is
@@ -266,7 +270,14 @@ export function SetupFlow() {
   return <SetupLoader />;
 }
 
-type Loaded = { view: Setup; packs: PackInfo[] };
+export type Loaded = { view: Setup; packs: PackInfo[] };
+// Run by the agent page's "Add from a document": leave goes back to the
+// list (the session stays open and is resumed next time), applied follows
+// a successful apply.
+export type ImportMode = {
+  onLeave: () => void;
+  onApplied: (agentRevision: number) => void;
+};
 
 function SetupLoader() {
   const { client, workspace } = useCore(),
@@ -319,12 +330,14 @@ function SetupLoader() {
   return <SetupStages initial={data} agentId={agentId} />;
 }
 
-function SetupStages({
+export function SetupStages({
   initial,
   agentId,
+  importMode,
 }: {
   initial: Loaded;
   agentId: string;
+  importMode?: ImportMode;
 }) {
   const { client, workspace } = useCore();
   const [view, setViewState] = useState(initial.view);
@@ -556,8 +569,15 @@ function SetupStages({
     | "add"
     | "review"
     | "finish"
-    | "live" =
-    override === "type"
+    | "live"
+    | "none" =
+    importMode
+      ? !view.session
+        ? "none"
+        : bringing && readerOn
+          ? "bring"
+          : "review"
+      : override === "type"
       ? "type"
       : view.session
         ? adding
@@ -622,6 +642,40 @@ function SetupStages({
     setInterviewing(false);
     setInterviewKey((k) => k + 1);
   };
+
+  if (importMode)
+    return (
+      <ImportContext.Provider value={true}>
+        <StoreContext.Provider value={store}>
+          {stage === "bring" ? (
+            <BringStage
+              onBack={
+                bringVia === "review"
+                  ? () => setBringing(false)
+                  : importMode.onLeave
+              }
+              onContinue={() => setBringing(false)}
+              fromReview={bringVia === "review"}
+            />
+          ) : stage === "review" ? (
+            <Review
+              packs={initial.packs}
+              dismissed={dismissed}
+              choices={choices}
+              onChoice={(id, c) => setChoices((s) => ({ ...s, [id]: c }))}
+              onAdd={() => undefined}
+              onBring={openBring("review")}
+              onDismiss={(id) => setDismissed((d) => [...d, id])}
+              onLeave={importMode.onLeave}
+              onApplied={(agentRevision) => {
+                uploads.stopAll();
+                importMode.onApplied(agentRevision);
+              }}
+            />
+          ) : null}
+        </StoreContext.Provider>
+      </ImportContext.Provider>
+    );
 
   return (
     <StoreContext.Provider value={store}>

@@ -12,7 +12,7 @@ import {
   type SetupUpload,
 } from "../../../../packages/contracts/src/setup-upload";
 import { useWords } from "../state";
-import { useLanding, useSetup } from "./flow";
+import { useImporting, useLanding, useSetup } from "./flow";
 import {
   ACCEPT,
   noRoomText,
@@ -51,6 +51,7 @@ export function BringStage({
 }) {
   const w = useWords(),
     store = useSetup(),
+    importing = useImporting(),
     id = useId();
   const { uploads: manager, view, now, queuedSince } = store;
   const heading = useLanding<HTMLHeadingElement>("bring");
@@ -167,22 +168,34 @@ export function BringStage({
     <div className="setup-flow">
       <header className="setup-head">
         <h1 className="setup-title" ref={heading} tabIndex={-1}>
-          {w("Do you have a price list or menu?", "Ada senarai harga atau menu?")}
+          {importing
+            ? w("Add from a document", "Tambah daripada dokumen")
+            : w("Do you have a price list or menu?", "Ada senarai harga atau menu?")}
         </h1>
         <p className="setup-lead">
-          {w(
-            "Add a photo, PDF or CSV file, or paste text. JomCall reads it and fills in your prices and details for you to check. Or just answer the questions.",
-            "Tambah foto, PDF atau fail CSV, atau tampal teks. JomCall membacanya dan mengisi harga dan butiran untuk anda semak. Atau jawab soalan sahaja.",
-          )}
+          {importing
+            ? w(
+                "Add a photo, PDF or CSV file, or paste text. JomCall reads it and lists the prices and details it found for you to check. Nothing reaches your agent until you add it.",
+                "Tambah foto, PDF atau fail CSV, atau tampal teks. JomCall membacanya dan menyenaraikan harga dan butiran yang ditemui untuk anda semak. Tiada apa sampai kepada ejen anda sehingga anda menambahnya.",
+              )
+            : w(
+                "Add a photo, PDF or CSV file, or paste text. JomCall reads it and fills in your prices and details for you to check. Or just answer the questions.",
+                "Tambah foto, PDF atau fail CSV, atau tampal teks. JomCall membacanya dan mengisi harga dan butiran untuk anda semak. Atau jawab soalan sahaja.",
+              )}
         </p>
       </header>
       <div className="setup-body">
         <p className="setup-hint setup-private setup-upload-notice" id={`${id}-notice`}>
           <Info size={16} aria-hidden="true" />
-          {w(
-            "What you add here is sent to Anthropic, a company outside Malaysia, so its AI can read it. Do not add files or text with your customers' names, phone numbers or other personal details. The file itself is deleted 7 days after you add it, or now with Remove while setup is open. Prices and details read from it stay in your setup until you remove them.",
-            "Apa yang anda tambah di sini dihantar kepada Anthropic, sebuah syarikat di luar Malaysia, supaya AI mereka boleh membacanya. Jangan tambah fail atau teks yang mengandungi nama, nombor telefon atau butiran peribadi lain pelanggan anda. Fail itu sendiri dipadam 7 hari selepas anda menambahnya, atau sekarang dengan butang Buang semasa persediaan masih dibuka. Harga dan butiran yang dibaca daripadanya kekal dalam persediaan anda sehingga anda membuangnya.",
-          )}
+          {importing
+            ? w(
+                "What you add here is sent to Anthropic, a company outside Malaysia, so its AI can read it. Do not add files or text with your customers' names, phone numbers or other personal details. The file itself is deleted 7 days after you add it, or now with Remove until you add the results to your agent. Prices and details read from it stay on this list until you remove them or add them.",
+                "Apa yang anda tambah di sini dihantar kepada Anthropic, sebuah syarikat di luar Malaysia, supaya AI mereka boleh membacanya. Jangan tambah fail atau teks yang mengandungi nama, nombor telefon atau butiran peribadi lain pelanggan anda. Fail itu sendiri dipadam 7 hari selepas anda menambahnya, atau sekarang dengan butang Buang sehingga anda menambah hasilnya kepada ejen. Harga dan butiran yang dibaca daripadanya kekal dalam senarai ini sehingga anda membuang atau menambahnya.",
+              )
+            : w(
+                "What you add here is sent to Anthropic, a company outside Malaysia, so its AI can read it. Do not add files or text with your customers' names, phone numbers or other personal details. The file itself is deleted 7 days after you add it, or now with Remove while setup is open. Prices and details read from it stay in your setup until you remove them.",
+                "Apa yang anda tambah di sini dihantar kepada Anthropic, sebuah syarikat di luar Malaysia, supaya AI mereka boleh membacanya. Jangan tambah fail atau teks yang mengandungi nama, nombor telefon atau butiran peribadi lain pelanggan anda. Fail itu sendiri dipadam 7 hari selepas anda menambahnya, atau sekarang dengan butang Buang semasa persediaan masih dibuka. Harga dan butiran yang dibaca daripadanya kekal dalam persediaan anda sehingga anda membuangnya.",
+              )}
         </p>
         <div className="setup-file-row">
           <label className="button button-dark setup-file" data-disabled={!left}>
@@ -385,10 +398,15 @@ export function BringStage({
           </ul>
           {busy && (
             <p className="setup-hint">
-              {w(
-                "Reading carries on while you answer the questions.",
-                "Fail terus dibaca semasa anda menjawab soalan.",
-              )}
+              {importing
+                ? w(
+                    "Reading carries on if you go on to check.",
+                    "Fail terus dibaca jika anda teruskan untuk menyemak.",
+                  )
+                : w(
+                    "Reading carries on while you answer the questions.",
+                    "Fail terus dibaca semasa anda menjawab soalan.",
+                  )}
             </p>
           )}
         </section>
@@ -401,13 +419,17 @@ export function BringStage({
         >
           {w("Back", "Kembali")}
         </button>
-        <button type="button" className="button button-dark" onClick={onContinue}>
-          {rows.length
-            ? w("Continue", "Teruskan")
-            : fromReview
-              ? w("Back to your answers", "Kembali ke jawapan anda")
-              : w("Answer questions instead", "Jawab soalan sahaja")}
-        </button>
+        {importing && !rows.length && !fromReview ? null : (
+          <button type="button" className="button button-dark" onClick={onContinue}>
+            {rows.length
+              ? w("Continue", "Teruskan")
+              : fromReview
+                ? importing
+                  ? w("Back to the list", "Kembali ke senarai")
+                  : w("Back to your answers", "Kembali ke jawapan anda")
+                : w("Answer questions instead", "Jawab soalan sahaja")}
+          </button>
+        )}
       </div>
     </div>
   );

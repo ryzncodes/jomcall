@@ -25,6 +25,7 @@ import {
   packOf,
   useAutosave,
   useLanding,
+  useImporting,
   useSetup,
   SaveMark,
   SetupNotice,
@@ -135,6 +136,7 @@ export function Review({
   onBring,
   onDismiss,
   onApplied,
+  onLeave,
 }: {
   packs: PackInfo[];
   dismissed: string[];
@@ -145,12 +147,16 @@ export function Review({
   // Opens the "bring a document" stage; absent when reading is off.
   onBring?: () => void;
   onDismiss: (id: string) => void;
-  onApplied: () => void;
+  // Gets the agent's revision after the apply.
+  onApplied: (agentRevision: number) => void;
+  // Import mode only: back to the agent page's list.
+  onLeave?: () => void;
 }) {
   const { client, refresh } = useCore(),
     w = useWords(),
     { locale } = useExperience(),
-    store = useSetup();
+    store = useSetup(),
+    importing = useImporting();
   const { view } = store;
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -211,9 +217,12 @@ export function Review({
       next.delete(id);
       return next;
     });
-  const missing = view.missing.filter(
-    (m) => !dismissed.includes(`missing:${m.pack}:${m.key}`),
-  );
+  // An import asks no questions, so nothing is "still missing" there.
+  const missing = importing
+    ? []
+    : view.missing.filter(
+        (m) => !dismissed.includes(`missing:${m.pack}:${m.key}`),
+      );
   // What the button will do, live: the planner re-plans price rows with
   // every "Use new" the owner picked.
   // Files still being sent from this browser count as not in yet; facts
@@ -318,14 +327,14 @@ export function Review({
         return;
       }
       setAsked(null);
-      await client.execute("applySetup", {
+      const result = await client.execute("applySetup", {
         id: store.agentId,
         expectedRevision: sent,
         // Only "Use new" replaces; anything left as it is stays current.
         replace: now.replace,
       });
       refresh();
-      onApplied();
+      onApplied(result.agentRevision);
     } catch (e) {
       if (
         e instanceof CoreError &&
@@ -414,13 +423,20 @@ export function Review({
     <div className="setup-flow">
       <header className="setup-head">
         <h1 className="setup-title" ref={heading} tabIndex={-1}>
-          {w("Here is what I understood", "Ini yang saya faham")}
+          {importing
+            ? w("Check what was read", "Semak apa yang dibaca")
+            : w("Here is what I understood", "Ini yang saya faham")}
         </h1>
         <p className="setup-lead">
-          {w(
-            "Fix anything that is wrong. Answers are saved when you confirm below. Callers hear them after you publish; opening hours apply to bookings straight away.",
-            "Betulkan apa-apa yang salah. Jawapan disimpan apabila anda sahkan di bawah. Pemanggil mendengarnya selepas anda terbitkan; waktu operasi terus digunakan untuk tempahan.",
-          )}
+          {importing
+            ? w(
+                "Fix anything that is wrong, then add it to your agent. Callers hear it after you publish.",
+                "Betulkan apa-apa yang salah, kemudian tambahkan kepada ejen anda. Pemanggil mendengarnya selepas anda terbitkan.",
+              )
+            : w(
+                "Fix anything that is wrong. Answers are saved when you confirm below. Callers hear them after you publish; opening hours apply to bookings straight away.",
+                "Betulkan apa-apa yang salah. Jawapan disimpan apabila anda sahkan di bawah. Pemanggil mendengarnya selepas anda terbitkan; waktu operasi terus digunakan untuk tempahan.",
+              )}
         </p>
         {onBring && (
           <button type="button" className="setup-link" onClick={onBring}>
@@ -670,6 +686,16 @@ export function Review({
               ? w("Updating your draft…", "Mengemas kini draf…")
               : applyButtonText(summary.counts, w, showPrices)}
           </button>
+          {onLeave && (
+            <button
+              type="button"
+              className="button secondary-button"
+              disabled={busy}
+              onClick={onLeave}
+            >
+              {w("Not now", "Bukan sekarang")}
+            </button>
+          )}
           {leftOut && <p className="setup-hint setup-nav-note">{leftOut}</p>}
         </div>
         <p className="setup-hint">

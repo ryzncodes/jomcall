@@ -61,8 +61,11 @@ async function dispatch(request: Request, deps: CoreDeps) {
       /^\/(inbox|whatsapp|integrations|payments|outbound|admin|self-host|test-call)(?:\/|$)/.test(
         path,
       );
+    // The agent page's import session answers the setup commands under
+    // /agents/:id/import (see startImport in the contracts).
+    const listed = path.replace(/^(\/agents\/[^/]+)\/import(?=\/|$)/, "$1/setup");
     const matching = Object.values(commands).filter((c) =>
-      new RegExp("^" + c.path.replace(/:[a-zA-Z]+/g, "[^/]+") + "$").test(path),
+      new RegExp("^" + c.path.replace(/:[a-zA-Z]+/g, "[^/]+") + "$").test(listed),
     );
     const download = /^\/jobs\/[^/]+\/download$/.test(path);
     if (!disabled && !matching.length && !download)
@@ -88,7 +91,7 @@ async function dispatch(request: Request, deps: CoreDeps) {
     // mutation is JSON.
     const chunkPut =
       method === "PUT" &&
-      /^\/agents\/[^/]+\/setup\/uploads\/[^/]+\/chunks\/[^/]+$/.test(path);
+      /^\/agents\/[^/]+\/(?:setup|import)\/uploads\/[^/]+\/chunks\/[^/]+$/.test(path);
     const body = !mutation
       ? {}
       : chunkPut
