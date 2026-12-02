@@ -1,6 +1,7 @@
 import { common } from "@/content/public/common";
 import { rm } from "@/content/public/format";
 import { home, sampleCall } from "@/content/public/home";
+import { pricing } from "@/content/public/pricing";
 import { faqLd, softwareAppLd } from "@/lib/json-ld";
 import { publicPlans } from "@/lib/pricing";
 import { localePath, type PublicLocale } from "@/lib/site";
@@ -10,11 +11,13 @@ import { Cta } from "../cta";
 import { INDUSTRIES, pageLink } from "../nav";
 import { FaqList } from "../faq-list";
 import { JsonLd } from "../json-ld";
+import { PlanButton } from "../plan-button";
 import { PublicShell } from "../shell";
 
 // The home page, in the order of spec section 7: hero, bento, the problem,
 // how it works, languages, industries, pricing at a glance, FAQ, closing band.
-// Server-rendered; the call card and the call to action are the only islands.
+// Server-rendered; the call card and the calls to action (hero and plan
+// buttons) are the only islands.
 
 function Tick() {
   return (
@@ -277,6 +280,14 @@ export function HomePage({ locale }: { locale: PublicLocale }) {
                       </li>
                     ))}
                   </ul>
+                  <div className="plan-foot">
+                    <PlanButton
+                      locale={locale}
+                      getStarted={c.getStarted}
+                      choose={pricing[locale].plans.choose}
+                      primary={code !== "payg"}
+                    />
+                  </div>
                 </li>
               );
             })}
