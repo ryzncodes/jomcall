@@ -278,8 +278,16 @@ export class Engine {
       const [job] = await this.boss.findJobs(this.queue, {
         id: operation.operation_id,
       });
-      // Missing retained queue records are also recoverable via an explicit domain retry.
-      if (!job || job.state === "failed" || job.state === "cancelled") {
+      // A job missing from the queue: a billing notice is put back for
+      // claim_outbox under the same operation id (sent again, at most a few
+      // times, never a refusal from an earlier day); every other kind fails
+      // as before and is recoverable via an explicit domain retry.
+      if (!job) {
+        await this.pool.query(
+          "select app_private.requeue_lost_outbox($1,$2)",
+          [operation.id, this.namespace],
+        );
+      } else if (job.state === "failed" || job.state === "cancelled") {
         await this.pool.query(
           "select app_private.fail_terminal_outbox($1,$2)",
           [operation.id, this.namespace],
