@@ -1,5 +1,32 @@
 # Handoff
 
+## 2026-12-02: contact fields, duplicates and merge, CSV import and export (branch `claude/contacts-crm-5bd144`, not merged)
+
+Backlog group D, items CRM 6 and CRM 7 (CRM 10, AI field filling, skipped by owner decision). Design with the owner's four answers: `docs/superpowers/specs/2026-12-03-contact-fields-design.md`. One migration: `supabase/migrations/20261203110000_contact_fields.sql`.
+
+**What changed**
+- Contacts gain email, tags (at most 20), lead status (new, follow up, booked, customer, not interested), source, and up to 10 owner-defined custom fields (`app.contact_field`; text, number, date, yes/no, choice). Every member edits values; owners and admins define fields. The contact list filters by lead status and tag; search also matches email.
+- Duplicates: same phone, same email or same name are suggested on the contact panel; a shared-number warning says which contact calls and chats attach to. Members can mark "Not the same person" (`app.contact_distinct`).
+- Merge (owners and admins, `app_private.contact_merge`): the kept contact takes the other's bookings, calls, consent, notes, chats, follow-ups, gap asks, tests and usage windows; only its empty fields are filled; tags are combined; do not contact stays on if either had it. The other contact is hidden (`merged_into`) and its phone cleared, so call and WhatsApp lookups (unchanged) never land on it. Unmerge (`app_private.contact_unmerge`) works on the latest merge only, moves back exactly the recorded rows, reverts filled values still unchanged, and keeps do not contact on with a note.
+- CSV import (owners and admins): the browser reads the file and maps columns (English and BM headers, custom field labels); `POST /contacts/import/preview` shows add, update, unchanged or problem per row; `POST /contacts/import` writes only with the preview's hash. Rows match on E.164 phone, fill empty fields only, add tags, never turn do not contact off and never import consent. Up to 2000 rows. Nothing is sent to anyone.
+- CSV export (owners and admins): every active contact with all fields, custom labels, do not contact, latest consent per channel and purpose, created time in Asia/Kuala_Lumpur; formula-looking cells get an apostrophe (phone column excepted). Audited with counts only.
+- PDPA: the contact export carries custom field labels, merged contacts and merge records; deletion cascades to them. A guard test fails when a new `contact_id` column is not handled by merge.
+
+**Verified (2026-12-02, local database only)**
+- `npm run typecheck`; `npm run test:guards` 69 of 69; `tests/api/contact-crm.test.ts` 5 of 5; `npm run check:core` 1504 of 1506 (one: OpenAPI not regenerated, fixed after with `npm run contracts:generate` and `tests/domain/contracts.test.ts` 1 of 1; the other, `tests/db/follow-up-alerts.test.ts` "payload", fails on the shared local database because the follow-ups session applied `20261203130000_follow_up_extras.sql` there, which adds `dueAt`; not this branch); `npm run db:verify-migrations` (66 tables with row-level security); `npm run build:local`, `npm run build:mock` and `npm run build:hosted` (test `APP_ORIGIN` and `SUPABASE_URL`).
+- Browser check in the local app at 390 px with a made-up workspace and owner: custom field added, CSV import (3 added, 2 problem rows), new contact with the same phone showing the warning and the suggestion, merge (empty fields filled, note added), undo merge (values put back, note added), Bahasa Melayu with dark theme on the list and contact panel, no horizontal scroll, and the export response read in the page (no file saved).
+
+**Not verified**
+- No staff account in a browser; the import column-mapping picker, field archive, "Not the same person" and error copy were not clicked (API tests cover them). No person has used it. Nothing on hosted staging.
+- Speed of duplicate suggestions and export on a workspace with many contacts.
+
+**Deploy (owner, with a yes)**
+- Apply `20261203110000_contact_fields.sql` with `npm run hosted:migrate` BEFORE merging: Vercel deploys the web from `main` on merge and the new web reads the new columns. No engine, agent or voice rebuild needed.
+
+**Next**
+- 2026-12-03: the migration first failed on hosted staging (non-superuser could not change a function owner; rolled back), was fixed in place with `grant/revoke create on schema app_private to jomcall_jobs`, and then applied cleanly on staging by the controller session. The web can now be merged.
+- When pull request #110 (callback workflows) merges, `app.workflow_run.contact_id` must be added to `app_private.contact_merge_tables()` and the PDPA export, or the contact_id guard test fails.
+
 ## 2026-12-02: bookings from phone calls (branch `claude/bookings-from-calls-326fc3`, pull request open, not merged)
 
 Design: `docs/superpowers/specs/2026-12-03-bookings-from-calls-design.md` (owner answers section 9, build note section 10). One migration: `20261203120000_bookings_from_calls.sql`. Nothing on hosted staging.
