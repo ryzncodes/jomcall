@@ -350,3 +350,38 @@ test("gap list: status filter, channels and the saved answer", async () => {
     await f.close();
   }
 });
+
+test("business type rules: listed, switched off like pack rules, frozen at publish and restored", async () => {
+  const x = await setup();
+  const { f, agentPath, send, sync, rev } = x;
+  try {
+    const before = (await f.req("GET", `${agentPath}/core`)).body.data;
+    assert.equal(before.typeRules, null);
+    await f.h.cleanup.query("update app.organization set business_type='Car workshop' where id=$1", [f.h.orgA.id]);
+    const core = (await f.req("GET", `${agentPath}/core`)).body.data;
+    assert.equal(core.typeRules.packId, "type-car-workshop");
+    assert.equal(core.live.rules, before.live.rules + core.typeRules.rules.length);
+    // An unknown rule id under the overlay is refused; a known one switches off.
+    assert.equal(
+      (await f.req("POST", agentPath + "/rules", { expectedAgentRevision: rev(), kind: "never", text: "x", packId: "type-car-workshop", packRuleId: "nope", enabled: false })).status,
+      422,
+    );
+    await send("POST", "/rules", { kind: "always", text: "x", packId: "type-car-workshop", packRuleId: "unsafe-to-drive", enabled: false });
+    const version = (await f.req("POST", agentPath + "/publish", { expectedRevision: rev() })).body.data;
+    await sync();
+    const frozen = version.snapshot.rules.filter((r: any) => r.packId === "type-car-workshop");
+    assert.deepEqual(frozen.map((r: any) => r.ruleId), ["no-remote-diagnosis"]);
+    // Switch it back on, then restore: the version's switch-off comes back.
+    await send("POST", "/rules", { kind: "always", text: "x", packId: "type-car-workshop", packRuleId: "unsafe-to-drive", enabled: true });
+    const restored = await f.req("POST", agentPath + "/restore", { expectedRevision: rev(), versionId: version.id });
+    assert.equal(restored.status, 200);
+    await sync();
+    const back = (await f.req("GET", `${agentPath}/core`)).body.data;
+    assert.ok(back.rules.some((r: any) => r.pack_id === "type-car-workshop" && r.pack_rule_id === "unsafe-to-drive" && !r.enabled));
+    // An agent with no packs gets no overlay.
+    await send("PUT", "/packs", { packs: [] });
+    assert.equal((await f.req("GET", `${agentPath}/core`)).body.data.typeRules, null);
+  } finally {
+    await f.close();
+  }
+});

@@ -32,7 +32,7 @@ All 26 routes and their major states were reviewed on desktop and mobile. Shared
 
 | Area | Screens and parts | Sub-project |
 |---|---|---|
-| Public site | Landing page (BM/EN), pricing in MYR, "call our AI" demo, docs, Privacy (PDPA), Terms | 7 |
+| Public site | Landing page (BM/EN), pricing in MYR, "call our AI" demo, docs, Privacy (PDPA), Terms. Dated note (2026-12-02): the live "call our AI" number was dropped; the home page plays recorded sample calls instead. `/docs` (the preview guides) and `/self-host` exist in the mock preview only and answer "not found" on the hosted site, as `/admin` and `/app/outbound` do; the public guides live under `/guides`. | 7 |
 | Sign-in | Sign up / log in (Google, email), forgot password, invite teammates, roles (owner / admin / staff) | 2 |
 | Guided setup | Business type → paste website or Google Business link (AI drafts FAQs, hours, services) → languages and voice (with audio previews) → get a Malaysian number → connect WhatsApp (Meta embedded sign-up) → connect calendar → **test call in browser** → call forwarding guide per telco (Maxis, CelcomDigi, U Mobile, Unifi) with a verification call → free trial credit / top-up | 5 |
 | Home dashboard | Calls today, bookings made, missed calls recovered, spend, alerts | 2-3 |
@@ -52,7 +52,7 @@ All 26 routes and their major states were reviewed on desktop and mobile. Shared
 | Billing | Wallet balance in MYR, top-up (FPX / DuitNow), auto top-up, usage by voice minute and message, receipts | 5 |
 | Settings | Organization, branches, team members, owner notifications (WhatsApp summaries), API keys, audit log, recording retention period | 2-5 |
 | Admin (hosted only) | Tenant list, Malaysian number pool, abuse and spam monitoring, platform usage | 5 |
-| Self-host | First-run setup page: checks API keys and SIP trunk, shows what is missing | 7 |
+| Self-host | First-run setup page: checks API keys and SIP trunk, shows what is missing. Mock preview only (2026-12-02): not found on the hosted site, and the hosted pricing page does not link it | 7 |
 
 ## Applies to every screen
 
