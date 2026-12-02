@@ -21,7 +21,9 @@ export function checkSession(
   const timedOut = new Promise<null>((resolve) =>
     controller.signal.addEventListener("abort", () => resolve(null)),
   );
-  const answer = fetcher("/api/v1/session", {
+  // This probe answers 200 with a null email when signed out, so a visitor's
+  // console stays clean; `/api/v1/session` would answer 401.
+  const answer = fetcher("/api/auth/session", {
     credentials: "same-origin",
     cache: "no-store",
     signal: controller.signal,

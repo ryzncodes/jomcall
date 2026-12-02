@@ -1,7 +1,7 @@
 // Shown for any address that does not exist, including the preview-only
 // pages on the hosted site. The language is unknown here, so it says
 // everything in English and Bahasa Melayu.
-export default function NotFound() {
+export function NotFoundBody() {
   return (
     <main className="not-found">
       <p className="not-found-code">404</p>
