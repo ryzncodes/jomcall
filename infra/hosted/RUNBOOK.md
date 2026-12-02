@@ -643,6 +643,23 @@ Branch `feat/billing-hardening` (pull request #98). Done on hosted staging on 20
 
 [ROLLBACK] roll the engine back to the previous image; the migration can stay (the old engine only marks lost notices failed).
 
+## Step 22. Hosted admin (/admin), read only, [OWNER], applies a migration and switches on authenticator codes
+
+What it is: `/admin` on the hosted site for platform operators (design `docs/superpowers/specs/2026-12-03-hosted-admin-design.md`). It lists every workspace (plan, plan period, wallet balance and state, numbers, open number request, calls paused), the numbers and open number requests, refused calls by reason with masked caller numbers, billing health, platform usage per Kuala Lumpur day, and its own audit. It shows no call content. This first version changes nothing; assigning a number and pausing calls come in the next pull request. Anyone who is not an operator gets the ordinary 404.
+
+An operator needs all three: (1) a row in `app.platform_operator`, added with `npm run admin:operator` (never from the web); (2) their address in `JOMCALL_OPERATOR_ALLOW` on the web; (3) an authenticator-app code on every new sign-in (Supabase TOTP; owner decision 2026-12-02). A sign-in older than 12 hours must sign in again.
+
+Order: the migration goes on the database before the pull request is merged (Vercel deploys the web from `main` on merge, and the new `/admin` calls the functions the migration adds). No server rebuild: the engine, agent and voice are unchanged.
+
+1. **[OWNER]** Apply the migration from a clean release folder on the branch: `npm run hosted:migrate -- --target staging --env-file ~/secure/release-staging.env`. It is `20261203140000_platform_admin.sql` (new nologin role `jomcall_platform`, which makes 12 `jomcall_` roles; tables `app.platform_operator` and `app.platform_audit`; read-only admin functions; index `call_started` on `app.call(started_at)`). Nothing existing is changed.
+2. **[OWNER]** Supabase dashboard, Authentication, Multi-Factor (MFA): switch on **TOTP (App Authenticator)**, enroll and verify. Customers are unaffected: the workspace app never asks for a code.
+3. **[OWNER]** Add yourself as an operator (your JomCall account must exist and be confirmed). From the release folder: `npm run admin:operator -- add <your email> --operator "<your name>" --target staging --env-file ~/secure/release-staging.env`, then type the confirmation phrase. `... list --target staging --env-file ...` shows the operators; `remove <email>` takes one away. Each add and remove is in the admin's Audit tab.
+4. **[OWNER]** Vercel, staging environment: set `JOMCALL_OPERATOR_ALLOW=<your email>` (exact addresses, comma-separated; a malformed value closes `/admin`). `npm run hosted:readiness -- --service web` checks it.
+5. **[OWNER]** Merge the pull request (Vercel deploys).
+6. **[OWNER]** Open `https://staging.jomcall.com/admin`, signed in. The first time it shows a QR code: scan it with an authenticator app (Google Authenticator, 1Password, Authy or similar) and type the six digits. Later sign-ins ask only for the code.
+
+Losing the phone: remove the factor in the Supabase dashboard (Authentication, Users, the user, MFA factors), then set up again on `/admin`. To take someone's access away at once, run `admin:operator -- remove`; removing them from `JOMCALL_OPERATOR_ALLOW` needs a redeploy.
+
 ## Moving web to Cloudflare Workers later — NOT DONE
 
 Web stays on Vercel. It is kept swappable: application code uses no Vercel-only API; mode and origin come from `JOMCALL_MODE` and `APP_ORIGIN`; the client address comes from `x-real-ip` / `x-forwarded-for`. The only Vercel-specific lines are build settings (`web/vercel.json`, and `distDir` in `web/next.config.ts` keyed on `VERCEL`). A move would need, and none of it is built or tested:
