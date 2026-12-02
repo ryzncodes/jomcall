@@ -174,3 +174,32 @@ show before cutting it.
 - After page one changes (a saved note, a new call), older pages already
   loaded are dropped, so no entry is skipped. Page one also refetches every
   15 seconds; an unchanged page keeps them.
+
+## Follow-ups built (2026-12-02)
+
+The two follow-ups above and the "no search or filter" non-goal were built
+on branch `feat/call-contact-filters`, with no migration (the web role
+already reads `app.call.contact_id`; every role already reads contacts).
+
+- **Call page to contact.** The call read (`call`) returns
+  `contact: { id, name } | null`, for every role. The call page shows the
+  contact's name with "Open contact" and "All their calls". The raw
+  `contact_id` column is not added to the call row.
+- **Call list filters.** `calls` takes `contact` (one contact's calls) and
+  `caller` (`known`: a contact matched the number; `unknown`: none did, or the
+  number was withheld). The screen has a caller picker; `?contact=<id>`
+  shows "Calls from <name>" with "Show all calls" instead. The existing call
+  cursor is a plain keyset, so a page stays inside its filter because the
+  filter is sent again with it. Chat list filters are not built.
+- **History search and kind.** `contactTimeline` takes `kind` (one of the
+  six kinds) and `q` (1 to 100 characters, case-insensitive, `%` and `_`
+  are letters). The words searched are what the entry shows: a note's text,
+  an appointment's title, consent evidence, a follow-up's text, any text
+  message of a chat (the entry still shows the latest message), and for a
+  call its AI summary's reason in English or BM. Call turns are never
+  searched, so staff learn nothing of what was said. A call entry now
+  carries `reason_en`/`reason_ms` (written summaries only) and its line ends
+  with the reason. "Still open" is not filtered. The cursor holds the filter
+  it was drawn with; another filter refuses it with `INVALID_CURSOR`. The
+  search box waits 300 ms after typing; choosing Calls offers a link to the
+  same calls on the Calls page.
