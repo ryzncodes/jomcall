@@ -291,7 +291,7 @@ export async function phoneRoute(
           ).rows
         : null,
       // Every role: the follow-up items, from app.follow_up, not the proposals.
-      followUps: await followUpsOf(tx, ctx, "call", id),
+      ...(await followUpsOf(tx, ctx, "call", id).then((f) => ({ followUps: f.items, followUpsMore: f.more }))),
       // Every role: the summary never quotes the caller.
       summary: await aiSummary(tx, ctx, id),
     };

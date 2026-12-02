@@ -201,7 +201,7 @@ async function conversationDetail(
         [ctx.orgId, id],
       )
     ).rows.map((m) => ({ ...m, media: cleanMediaFacts(m.media) })),
-    followUps: await followUpsOf(tx, ctx, "conversation", id),
+    ...(await followUpsOf(tx, ctx, "conversation", id).then((f) => ({ followUps: f.items, followUpsMore: f.more }))),
   };
 }
 

@@ -13,6 +13,9 @@ const alert = z.object({
   source: z.enum(["call", "whatsapp"]),
   createdAt: z.string().min(1),
   followUpId: z.string().min(1),
+  // The item's workspace, so the link opens it there for a member of two.
+  // Optional: a database from before 2026-12-02 does not send it.
+  orgId: z.string().uuid().optional(),
 });
 export type FollowUpAlert = z.infer<typeof alert>;
 export const parseFollowUpAlert = (value: unknown): FollowUpAlert => alert.parse(value);
@@ -36,7 +39,7 @@ function when(createdAt: string, lang: "en" | "ms") {
 }
 
 export function followUpAlertMail(a: FollowUpAlert, appBase: string) {
-  const link = `${appBase.replace(/\/+$/, "")}/app/follow-ups?item=${a.followUpId}`;
+  const link = `${appBase.replace(/\/+$/, "")}/app/follow-ups?item=${a.followUpId}${a.orgId ? `&workspace=${a.orgId}` : ""}`;
   const assigned = a.reason === "assigned";
   const subject = assigned
     ? "A follow-up was assigned to you / Satu susulan diberikan kepada anda"

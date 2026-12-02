@@ -54,3 +54,18 @@ test("the time is Kuala Lumpur's, across midnight and a year end, with BM month 
 test("a malformed payload is refused", () => {
   assert.throws(() => parseFollowUpAlert({ reason: "other" }));
 });
+
+test("the link names the item's workspace when the payload carries it", () => {
+  const org = "99999999-8888-4777-8666-555555555555";
+  const mk = (extra: Record<string, unknown>) =>
+    followUpAlertMail(
+      parseFollowUpAlert({ operationId: "o", email: "a@b.test", reason: "new", kind: "message", source: "call", createdAt: "2026-11-22T02:42:00Z", followUpId: id, ...extra }),
+      base,
+    ).text;
+  const withOrg = mk({ orgId: org });
+  assert.ok(withOrg.includes(`Open: https://app.example.invalid/app/follow-ups?item=${id}&workspace=${org}\n`));
+  assert.ok(withOrg.endsWith(`Buka: https://app.example.invalid/app/follow-ups?item=${id}&workspace=${org}`));
+  // An older database sends no orgId: the link opens the active workspace.
+  assert.ok(mk({}).endsWith(`?item=${id}`));
+  assert.throws(() => mk({ orgId: "not-a-uuid" }));
+});

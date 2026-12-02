@@ -46,26 +46,33 @@ export async function loadFollowUp(
   return row;
 }
 
+// How many items the call page and the chat show; past that they say how
+// to see the rest (followUpsMore).
+export const FOLLOW_UPS_OF_LIMIT = 50;
+
 // The follow-ups of one call or one chat, oldest first, for the call and
-// conversation reads. Every role reads them; none of what was said.
+// conversation reads. Every role reads them; none of what was said. `more`
+// is true when the call or chat has more than FOLLOW_UPS_OF_LIMIT items.
 export async function followUpsOf(
   tx: PoolClient,
   ctx: TenantContext,
   source: "call" | "conversation",
   id: string,
-): Promise<FollowUp[]> {
+): Promise<{ items: FollowUp[]; more: boolean }> {
   const column = source === "call" ? "f.call_id" : "f.conversation_id";
-  return (
+  const rows = (
     await tx.query(
-      `select * from (${SELECT} and ${column}=$2) x order by x.created_at,x.id limit 50`,
+      `select * from (${SELECT} and ${column}=$2) x order by x.created_at,x.id limit ${FOLLOW_UPS_OF_LIMIT + 1}`,
       [ctx.orgId, id],
     )
-  ).rows;
+  ).rows as FollowUp[];
+  return { items: rows.slice(0, FOLLOW_UPS_OF_LIMIT), more: rows.length > FOLLOW_UPS_OF_LIMIT };
 }
 
 // Database refusals the shared error mapper does not know.
 const SQL_REFUSALS: Record<string, number> = {
   BOOKING_CONFIRM_REQUIRED: 409,
+  BOOKING_MISMATCH: 409,
   INVALID_ASSIGNEE: 422,
   INVALID_STATE: 422,
 };
@@ -166,6 +173,14 @@ export async function followUpRoute(
       )
     ).rows[0];
     return { open: r.open, mine: r.mine } satisfies FollowUpCount;
+  }
+  // One item, open or closed (a link from an email or a page). Not found
+  // for another workspace's item or a contact awaiting deletion.
+  const one = path.match(/^\/follow-ups\/([^/]+)$/);
+  if (one && method === "GET") {
+    const parsed = uuid.safeParse(one[1]);
+    if (!parsed.success) throw new AppError("NOT_FOUND", 404);
+    return loadFollowUp(tx, ctx, parsed.data);
   }
   const m = path.match(
     /^\/follow-ups\/([^/]+)\/(close|reopen|assign|confirm-booking)$/,
