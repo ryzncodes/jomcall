@@ -48,10 +48,14 @@ test("session check times out as signed out, with or without a fetch that listen
     const t0 = Date.now();
     const a = await checkSession(never, 60);
     const b = await checkSession(listens, 60);
-    const ok = await checkSession(async () => ({ ok: true, json: async () => ({ ok: true, data: { email: "a@example.test" } }) }), 60);
-    process.stdout.write(JSON.stringify({ a, b, ok, fast: Date.now() - t0 < 1500 }));
+    let asked = "";
+    const ok = await checkSession(async (u) => { asked = String(u); return { ok: true, json: async () => ({ ok: true, data: { email: "a@example.test" } }) }; }, 60);
+    const out = await checkSession(async () => ({ ok: true, json: async () => ({ ok: true, data: { email: null } }) }), 60);
+    process.stdout.write(JSON.stringify({ a, b, ok, out, asked, fast: Date.now() - t0 < 1500 }));
   `);
-  assert.deepEqual(out, { a: null, b: null, ok: "a@example.test", fast: true });
+  // The signed-out probe answers 200 with a null email, so the browser logs
+  // nothing on a visitor's public page.
+  assert.deepEqual(out, { a: null, b: null, ok: "a@example.test", out: null, asked: "/api/auth/session", fast: true });
 });
 
 test("the estimator slider reads its value with the unit", () => {

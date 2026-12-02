@@ -24,6 +24,9 @@ const nextConfig: NextConfig = {
   // hosted build never falls back to it.
   env: { NEXT_PUBLIC_JOMCALL_MODE: process.env.JOMCALL_MODE ?? "mock" },
   devIndicators: false,
+  // Several root layouts (one per `lang`), so an unmatched address needs its
+  // own document: app/global-not-found.tsx.
+  experimental: { globalNotFound: true },
   images: { qualities: [75, 85] },
   async headers() {
     return [

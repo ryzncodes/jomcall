@@ -97,12 +97,30 @@ async function requireSignupAllowed(email: string) {
   }
   if (!invited) throw new AppError("SIGNUP_NOT_ALLOWED", 403);
 }
+// The public pages ask whether this browser is signed in. A signed-out
+// visitor is the normal case there, so the answer is 200 with a null email,
+// never a 401 the browser would log as an error on every public page. With no
+// access cookie it answers at once, without asking the auth service. The app
+// keeps reading `/api/v1/session`, which still answers 401 when signed out.
+async function sessionProbe(request: Request) {
+  if (!cookie(request, names().access)) return respond({ email: null });
+  try {
+    const identity = await verifyIdentity(request);
+    return respond({ email: identity.confirmedEmail });
+  } catch (e) {
+    if (e instanceof AppError && e.status === 401)
+      return respond({ email: null });
+    throw e;
+  }
+}
 export async function handleAuth(request: Request) {
   try {
     const { origin, hosted } = appConfig();
     const action = new URL(request.url).pathname.split("/").at(-1)!;
     const auth = authClient();
     if (action === "csrf" && request.method === "GET") return issueCsrf();
+    if (action === "session" && request.method === "GET")
+      return await sessionProbe(request);
     if (["confirm", "recovery"].includes(action) && request.method === "GET") {
       const url = new URL(request.url);
       if ([...url.searchParams.keys()].some((k) => !["token_hash"].includes(k)))

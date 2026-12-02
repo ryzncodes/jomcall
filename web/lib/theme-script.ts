@@ -1,5 +1,6 @@
-// The theme and language of a public page, applied while the HTML is still
-// being parsed so the first paint already has them. It runs on public pages
+// The theme of a public page, applied while the HTML is still being parsed so
+// the first paint already has it. The language is in the HTML itself: /ms
+// pages have their own root layout with `lang="ms"`. It runs on public pages
 // only: the app keeps choosing its theme from `?theme`, as before.
 import { PUBLIC_PAGES, localePath } from "./site.ts";
 import { THEME_KEY } from "./theme-key.ts";
@@ -16,7 +17,6 @@ const PATHS = PUBLIC_PAGES.flatMap((p) => [
 export const PRE_PAINT_SCRIPT = `(function(){try{
 var l=window.location,d=window.document.documentElement,p=l.pathname.replace(/\\/+$/,"")||"/";
 if(${JSON.stringify(PATHS)}.indexOf(p)<0)return;
-if(p==="/ms"||p.indexOf("/ms/")===0)d.lang="ms";
 var k=${JSON.stringify(THEME_KEY)},s=null,t=null;
 try{s=window.localStorage}catch(e){}
 var q=/(?:^|[?&])theme=(light|dark)(?:&|$)/.exec(l.search);

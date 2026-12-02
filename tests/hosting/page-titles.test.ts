@@ -5,6 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { ROOT_LAYOUTS } from "./root-layouts.ts";
 
 function pages(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -17,8 +18,9 @@ function pages(dir: string): string[] {
 test("the layout adds JomCall to every page title", () => {
   const title = rootMetadata().title as { template: string };
   assert.equal(title.template, "%s · JomCall");
-  // The layout takes its metadata from rootMetadata.
-  assert.match(readFileSync("web/app/layout.tsx", "utf8"), /metadata: Metadata = rootMetadata\(\)/);
+  // Every root layout, and the global 404, takes its metadata from rootMetadata.
+  for (const file of [...ROOT_LAYOUTS.map((d) => `web/app/${d}/layout.tsx`), "web/app/global-not-found.tsx"])
+    assert.match(readFileSync(file, "utf8"), /metadata: Metadata = rootMetadata\(\)/, file);
 });
 
 // Static public pages (English under app/(public), Bahasa Melayu under
