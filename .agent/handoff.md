@@ -1233,3 +1233,11 @@ Branch `claude/agent-builder-r2-4ad5e5`, pull request open, not merged. No migra
 - Knowledge editors' "Saved" line in an always-present live region (`LiveSaved`). The rest of item 3 was already done by #100.
 
 Verified: typecheck, guards 69/69, `db:verify-migrations` (63 RLS tables), three builds; `check:core` 1501/1502, the one failure is `tests/db/follow-up-alerts.test.ts` "payload", caused by a sibling session's migration `20261203110000` applied to the shared local database (adds `dueAt`), not by this branch. Browser (Playwright, local app on 4211, made-up workspace "Salun Contoh Ujian R2", owner `builder-r2-owner@example.test`): side panel at 1440 px, a test started right after typing froze the new greeting (checked in the database); compare v1 to v2 and v1 to draft at 390 px in English, and Bahasa Melayu with dark theme. Not verified: screen reader; staff view of More (route refuses staff, API test only); side panel in dark theme.
+
+## 2026-12-03: gap ask retention and a tunable catalogue score floor
+
+Branch `feat/knowledge-retention`, pull request open, not merged. Migration `20261203100000_knowledge_retention.sql` (applied to the shared local database with psql, no `schema_migrations` row; NOT on hosted).
+
+- `app.knowledge_setting` (one row: floor 0.3, asks kept 180 days, scores 90 days), `app.catalogue_lookup_stat` (org, time, best score, floor, rows returned; no text), `app_private.knowledge_lookup` reads the floor and records the score, `app_private.knowledge_retention()` called hourly by the agent runner, `app_private.catalogue_score_report(days)` for the operator.
+- Owner steps: RUNBOOK step A6 (migration before merge, then agent rebuild).
+- Verified: `tests/db/knowledge-retention.test.ts` 3/3, plus core-tools-channels and knowledge-core API tests; full checks in the PR body. Not verified: the hourly sweep on a running agent; how the floor should move (needs real traffic).
