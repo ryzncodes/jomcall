@@ -16,7 +16,7 @@ test("the TypeScript voice list and the Python worker's PRESETS match", () => {
   const body = py.match(/^PRESETS = \(([^)]*)\)/m)[1];
   const pyList = [...body.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(pyList, tsList());
-  assert.equal(tsList().length, 5);
+  assert.equal(tsList().length, 6);
 });
 
 test("the web app takes the voice names from the shared constant, not a copy", () => {

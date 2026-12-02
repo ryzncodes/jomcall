@@ -38,9 +38,11 @@ class Ears(Protocol):
 
 
 class Voice(Protocol):
-    def speak(self, text: str) -> AsyncIterator[bytes]: ...
-    def opening(self, text: str) -> AsyncIterator[bytes]: ...
-    def lookup(self, text: str) -> bytes | None: ...  # cache only, never a request
+    # `lang` is the call language (fillers.LANGUAGES); it picks the speech
+    # language code and how amounts are spoken (see `spoken`).
+    def speak(self, text: str, lang: str | None = None) -> AsyncIterator[bytes]: ...
+    def opening(self, text: str, lang: str | None = None) -> AsyncIterator[bytes]: ...
+    def lookup(self, text: str, lang: str | None = None) -> bytes | None: ...  # cache only
 
 
 class Clock(Protocol):
@@ -208,7 +210,8 @@ class Call(TurnMixin):
         async def produce() -> None:
             try:
                 self._stamp(turn, "ttsRequestAtMs")
-                source = self._voice.opening(text) if opening else self._voice.speak(text)
+                lang = self._lang
+                source = self._voice.opening(text, lang) if opening else self._voice.speak(text, lang)
                 async for chunk in source:
                     if turn is not None and not opening and "firstTtsByteAtMs" not in turn.stages:
                         self._cut_filler()  # the answer is ready: it never waits for a filler
@@ -246,7 +249,7 @@ class Call(TurnMixin):
         a missing one is skipped and counted (see `prewarm`)."""
         if unless and unless():
             return
-        audio = self._voice.lookup(text)
+        audio = self._voice.lookup(text, self._lang)
         if audio is None:
             self.fixed_lines_skipped += 1
             if turn is not None:

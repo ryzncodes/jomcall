@@ -225,3 +225,37 @@ async def test_one_client_serves_every_request_of_a_voice_and_aclose_ends_it(tmp
         client = voice._client
         await voice.aclose()
         assert client.is_closed and voice._client is None
+
+
+async def test_a_malay_call_sends_ms_my_and_ringgit_as_words(tmp_path):
+    async def handler(req):
+        return Reply(chunks=sse(b"\x01\x00"))
+
+    async with FakeServer(handler) as server:
+        voice = make(server, tmp_path)
+        b"".join([c async for c in voice.speak("Potong rambut RM25.", "ms")])
+        b"".join([c async for c in voice.speak("A haircut is RM25.", "en")])
+        b"".join([c async for c in voice.speak("Haircut RM25 lah.", "manglish")])
+        b"".join([c async for c in voice.speak("理发RM25。", "zh")])
+        bodies = [json.loads(r.body) for r in server.requests]
+    texts = [b["contents"][0]["parts"][0]["text"] for b in bodies]
+    codes = [b["generationConfig"]["speechConfig"].get("languageCode") for b in bodies]
+    assert texts == ["Potong rambut dua puluh lima ringgit.", "A haircut is twenty-five ringgit.",
+                     "Haircut twenty-five ringgit lah.", "理发RM25。"]
+    assert codes == ["ms-MY", None, "ms-MY", None]
+
+
+async def test_the_cache_keeps_malay_apart_and_old_keys_for_other_languages(tmp_path):
+    async def handler(req):
+        return Reply(chunks=sse(b"\x01\x00"))
+
+    async with FakeServer(handler) as server:
+        voice = make(server, tmp_path)
+        await voice.cached("Okay.", "ms")
+        assert voice.lookup("Okay.", "ms") == b"\x01\x00"
+        assert voice.lookup("Okay.") is None  # Malay audio is not served to an unknown language
+        assert voice.lookup("Okay.", "en") is None
+        await voice.cached("Okay.", "en")
+        assert len(server.requests) == 2
+        # English and Mandarin keep the key they had before language codes existed
+        assert voice._path("Okay.", "en") == voice._path("Okay.") == voice._path("Okay.", "zh")

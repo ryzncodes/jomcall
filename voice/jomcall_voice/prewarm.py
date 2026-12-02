@@ -30,16 +30,17 @@ class _RealClock:
 
 
 async def prewarm(voice, clock, languages=fillers.LANGUAGES, say=print) -> PrewarmResult:
-    lines = fillers.fixed_lines(tuple(languages))
-    todo = [x for x in lines if voice.lookup(x) is None]
+    # Each fixed line is cached under its own language, as the call looks it up.
+    lines = [(line, lang) for lang in languages for line in fillers.fixed_lines((lang,))]
+    todo = [(x, lang) for x, lang in lines if voice.lookup(x, lang) is None]
     skipped = len(lines) - len(todo)
     interval = 60 / config.PREWARM_MAX_PER_MIN
     done = 0
-    for index, line in enumerate(todo):
+    for index, (line, lang) in enumerate(todo):
         if done:
             await clock.sleep(interval)
         try:
-            await voice.cached(line)
+            await voice.cached(line, lang)
         except VoiceRefused:
             left = len(todo) - index
             say(f"Refused by the speech service. {left} lines remain; run again later.")

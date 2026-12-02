@@ -1,3 +1,4 @@
+import json
 from fake_http import FakeServer, Reply
 from jomcall_voice import config, fillers, prewarm, voice_out
 from test_voice_out import sse
@@ -64,3 +65,16 @@ async def test_prewarm_stops_on_429_and_says_how_many_remain(tmp_path):
     assert result.refused and result.synthesized == 3
     assert result.remaining == len(wanted) - 3
     assert any(f"{len(wanted) - 3} lines remain" in m for m in out)
+
+
+async def test_prewarm_caches_each_line_under_its_own_language(tmp_path):
+    async def handler(req):
+        return Reply(chunks=sse(b"\x01\x00"))
+
+    async with FakeServer(handler) as server:
+        await prewarm.prewarm(voice(server, tmp_path), SleepLog(), ("ms", "en"), say=lambda _: None)
+        v = voice(server, tmp_path)
+        assert all(v.lookup(x, "ms") is not None for x in fillers.fixed_lines(("ms",)))
+        assert all(v.lookup(x, "en") is not None for x in fillers.fixed_lines(("en",)))
+        codes = [json.loads(r.body)["generationConfig"]["speechConfig"].get("languageCode") for r in server.requests]
+    assert codes.count("ms-MY") == len(fillers.fixed_lines(("ms",)))
