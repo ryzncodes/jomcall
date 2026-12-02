@@ -33,3 +33,14 @@ export function outcomeText(
   const pair = c.outcome ? map[c.outcome] : undefined;
   return pair ? w(pair[0], pair[1]) : w("Ended", "Tamat");
 }
+
+// The call list's filter: one contact's calls wins over the caller picker,
+// and "all" sends nothing, so the default list is the old request.
+export type CallerFilter = "all" | "known" | "unknown";
+export function callFilter(
+  contact: string | undefined,
+  caller: CallerFilter,
+): { contact?: string; caller?: "known" | "unknown" } {
+  if (contact) return { contact };
+  return caller === "all" ? {} : { caller };
+}

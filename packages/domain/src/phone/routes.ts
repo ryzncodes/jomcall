@@ -259,8 +259,10 @@ export async function phoneRoute(
     const after = parseCursor(v.cursor);
     const rows = (
       await tx.query(
-        `select ${LIST_SUMMARY} from app.call c left join app.call_summary s on s.org_id=c.org_id and s.call_id=c.id where c.org_id=$1 and ($2::timestamptz is null or (c.started_at,c.id)<($2,$3::uuid)) order by c.started_at desc,c.id desc limit $4`,
-        [ctx.orgId, after?.at ?? null, after?.id ?? null, limit + 1],
+        `select ${LIST_SUMMARY} from app.call c left join app.call_summary s on s.org_id=c.org_id and s.call_id=c.id where c.org_id=$1 and ($2::timestamptz is null or (c.started_at,c.id)<($2,$3::uuid))
+           and ($5::uuid is null or c.contact_id=$5) and ($6::text is null or ($6='known')=(c.contact_id is not null))
+         order by c.started_at desc,c.id desc limit $4`,
+        [ctx.orgId, after?.at ?? null, after?.id ?? null, limit + 1, v.contact ?? null, v.caller ?? null],
       )
     ).rows;
     return {
@@ -273,15 +275,23 @@ export async function phoneRoute(
     const id = uuid.parse(one[1]);
     const row = (
       await tx.query(
-        `select ${SUMMARY},disclosure_played_at,recording_enabled from app.call where org_id=$1 and id=$2`,
+        `select ${SUMMARY},disclosure_played_at,recording_enabled,contact_id from app.call where org_id=$1 and id=$2`,
         [ctx.orgId, id],
       )
     ).rows[0];
     if (!row) throw new AppError("NOT_FOUND", 404);
+    // Every role reads contacts, so every role gets the link to the caller's.
+    const { contact_id: contactId, ...callRow } = row;
+    const contact = contactId
+      ? ((
+          await tx.query("select id,name from app.contact where org_id=$1 and id=$2", [ctx.orgId, contactId])
+        ).rows[0] ?? null)
+      : null;
     // Words are for managers; RLS enforces the same, this keeps the shape clear.
     const words = ctx.role !== "staff";
     return {
-      ...row,
+      ...callRow,
+      contact,
       turns: words
         ? (
             await tx.query(

@@ -17,7 +17,7 @@ const now = new Date("2026-11-24T03:00:00.000Z");
 
 const call: TimelineEntry = {
   kind: "call", id: "c1", at, state: "ended", refusal: null, outcome: "message",
-  duration_seconds: 185, after_hours: true, transfer_result: null,
+  duration_seconds: 185, after_hours: true, transfer_result: null, reason_en: null, reason_ms: null,
 };
 
 test("a call's line uses the call log's words, duration and after hours", () => {
@@ -28,6 +28,12 @@ test("a call's line uses the call log's words, duration and after hours", () => 
     "Not answered",
   );
   assert.equal(entryLine({ ...call, duration_seconds: 42, after_hours: false }, en), "Message taken · 42 s");
+});
+
+test("a call with a written summary ends its line with the reason in the viewer's language", () => {
+  const summed = { ...call, after_hours: false, reason_en: "Asked about prices", reason_ms: "Tanya harga" };
+  assert.equal(entryLine(summed, en), "Message taken · 3 min · Asked about prices");
+  assert.equal(entryLine(summed, ms), "Mesej diambil · 3 min · Tanya harga");
 });
 
 test("a chat names who wrote last; files and empty chats have their own words", () => {
@@ -81,4 +87,19 @@ test("a later page drops entries already shown, by kind and id", () => {
     appendPage(shown, [note("a"), note("b")]).map((e) => e.kind + e.id),
     ["notea", "calla", "noteb"],
   );
+});
+
+test("the call list filter: one contact wins over the caller picker; all sends nothing", async () => {
+  const { callFilter } = await import("../../web/lib/core/call-words.ts");
+  assert.deepEqual(callFilter(undefined, "all"), {});
+  assert.deepEqual(callFilter(undefined, "known"), { caller: "known" });
+  assert.deepEqual(callFilter(undefined, "unknown"), { caller: "unknown" });
+  assert.deepEqual(callFilter("c1", "unknown"), { contact: "c1" });
+});
+
+test("the History picker lists every timeline kind once", async () => {
+  const { FILTER_KINDS, FILTER_LABELS } = await import("../../web/lib/core/timeline-rules.ts");
+  const { timelineKinds } = await import("../../packages/contracts/src/contacts.ts");
+  assert.deepEqual([...FILTER_KINDS].sort(), [...timelineKinds].sort());
+  for (const k of timelineKinds) assert.ok(FILTER_LABELS[k][0] && FILTER_LABELS[k][1]);
 });

@@ -3,12 +3,16 @@
 // of calls, chats, appointments, notes, consent and follow-ups, newest first
 // (docs/superpowers/specs/2026-11-24-contact-timeline-design.md). The
 // children (the appointments section) sit between the two.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TimelineEntry } from "../../../packages/contracts/src/contacts";
 import { useCore, useWords, useResource, Notice, Loading } from "./state";
 import { useExperience } from "../experience";
 import { bookingTime, useBookingWords } from "./booking-calendar";
+import { MagnifyingGlass } from "@phosphor-icons/react";
+import { Picker } from "@/components/picker";
 import {
+  FILTER_KINDS,
+  FILTER_LABELS,
   LABELS,
   MARKER_WORDS,
   appendPage,
@@ -25,10 +29,29 @@ export function ContactHistory({
   children?: ReactNode;
 }) {
   const w = useWords(),
-    { client } = useCore();
+    { client } = useCore(),
+    { href } = useExperience();
+  // Search and one kind narrow History; "Still open" stays as it is. The
+  // typed text is sent after a short pause, not on every key.
+  const [kind, setKind] = useState<TimelineEntry["kind"] | "all">("all"),
+    [typed, setTyped] = useState(""),
+    [q, setQ] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setQ(typed.trim().slice(0, 100)), 300);
+    return () => clearTimeout(t);
+  }, [typed]);
+  const filter = {
+    ...(kind === "all" ? {} : { kind }),
+    ...(q ? { q } : {}),
+  };
+  const filtered = kind !== "all" || !!q;
+  // An older page that lands after the filter changed is dropped.
+  const filterKey = kind + "|" + q;
+  const currentKey = useRef(filterKey);
+  currentKey.current = filterKey;
   const first = useResource(
-    () => client.execute("contactTimeline", { id: contactId }),
-    "contact-timeline|" + contactId,
+    () => client.execute("contactTimeline", { id: contactId, ...filter }),
+    "contact-timeline|" + contactId + "|" + kind + "|" + q,
   );
   const [older, setOlder] = useState<{
     items: TimelineEntry[];
@@ -41,7 +64,8 @@ export function ContactHistory({
   // down), older pages loaded before it would skip an entry: drop them.
   // Page one also refetches every 15 seconds; an unchanged page keeps them.
   const firstPage = data?.items.map((e) => e.kind + e.id + e.at).join("|");
-  useEffect(() => setOlder(undefined), [firstPage]);
+  // A new filter drops them too.
+  useEffect(() => setOlder(undefined), [firstPage, kind, q]);
   const items = data
     ? older
       ? appendPage(data.items, older.items)
@@ -52,17 +76,20 @@ export function ContactHistory({
     if (!next || busy) return;
     setBusy(true);
     setError(undefined);
+    const sentKey = filterKey;
     try {
       const page = await client.execute("contactTimeline", {
         id: contactId,
         cursor: next,
+        ...filter,
       });
+      if (currentKey.current !== sentKey) return;
       setOlder((o) => ({
         items: appendPage(o?.items ?? [], page.items),
         next: page.next,
       }));
     } catch (e) {
-      setError(e);
+      if (currentKey.current === sentKey) setError(e);
     } finally {
       setBusy(false);
     }
@@ -80,6 +107,38 @@ export function ContactHistory({
       {children}
       <section className="core-timeline">
         <h3>{w("History", "Sejarah")}</h3>
+        <div className="core-timeline-filter">
+          <div className="crm-search">
+            <MagnifyingGlass size={19} />
+            <input
+              type="search"
+              maxLength={100}
+              aria-label={w("Search history", "Cari sejarah")}
+              placeholder={w("Search history", "Cari sejarah")}
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          </div>
+          <Picker
+            label={w("Show", "Tunjuk")}
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "all" as const, label: w("Everything", "Semua") },
+              ...FILTER_KINDS.map((k) => ({
+                value: k,
+                label: w(FILTER_LABELS[k][0], FILTER_LABELS[k][1]),
+              })),
+            ]}
+          />
+        </div>
+        {kind === "call" && (
+          <p className="core-timeline-detail">
+            <a className="text-link" href={href(`/app/calls?contact=${contactId}`)}>
+              {w("Open these calls in Calls", "Buka panggilan ini di Panggilan")}
+            </a>
+          </p>
+        )}
         {!data ? (
           <Loading error={first.error} />
         ) : (
@@ -88,7 +147,10 @@ export function ContactHistory({
             {items.map((e) => (
               <Entry key={e.kind + e.id} e={e} />
             ))}
-            {!items.length && (
+            {!items.length && filtered && (
+              <p>{w("Nothing matches.", "Tiada yang sepadan.")}</p>
+            )}
+            {!items.length && !filtered && (
               <p>
                 {w(
                   "Nothing yet. Calls, chats, appointments and notes for this person will show here.",

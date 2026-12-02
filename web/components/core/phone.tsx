@@ -1,6 +1,6 @@
 "use client";
 import { localNumber } from "@/lib/core/phone-format";
-import { outcomeText } from "@/lib/core/call-words";
+import { outcomeText, callFilter, type CallerFilter } from "@/lib/core/call-words";
 import { Picker } from "@/components/picker";
 import { HOSTED } from "@/lib/hosted";
 import { useRef, useState } from "react";
@@ -434,10 +434,28 @@ export function LocalCalls() {
     { client } = useCore();
   const [cursor, setCursor] = useState<string>();
   // ?call=<id> opens that call (the follow-up page links here).
-  const [selected, setSelected] = useState<string | undefined>(
-    useSearchParams().get("call") ?? undefined,
+  const params = useSearchParams();
+  const [selected, setSelected] = useState<string | undefined>(params.get("call") ?? undefined);
+  // ?contact=<id> lists one contact's calls (the call page and the contact
+  // panel link here); otherwise owners can keep known or unknown callers.
+  const [contactId, setContactId] = useState<string | undefined>(params.get("contact") ?? undefined);
+  const [caller, setCaller] = useState<CallerFilter>("all");
+  const filter = callFilter(contactId, caller);
+  const list = useResource(
+    () => client.execute("calls", { cursor, limit: 25, ...filter }),
+    "calls|" + cursor + "|" + JSON.stringify(filter),
   );
-  const list = useResource(() => client.execute("calls", { cursor, limit: 25 }), "calls|" + cursor);
+  const contact = useResource(
+    () => (contactId ? client.execute("getContact", { id: contactId }) : Promise.resolve(null)),
+    "calls-contact|" + contactId,
+  );
+  const clearContact = () => {
+    setContactId(undefined);
+    setCursor(undefined);
+    const url = new URL(location.href);
+    url.searchParams.delete("contact");
+    history.replaceState(history.state, "", url);
+  };
   return (
     <>
       <Heading
@@ -449,16 +467,43 @@ export function LocalCalls() {
       />
       <div className={`core-contact-desk ${selected ? "core-has-profile" : ""}`}>
         <section className="contact-directory">
+          {contactId ? (
+            <div className="core-call-filter" role="status">
+              <span>
+                {w("Calls from", "Panggilan daripada")}{" "}
+                <strong>{contact.data?.name ?? w("this contact", "kenalan ini")}</strong>
+              </span>
+              <button onClick={clearContact}>{w("Show all calls", "Tunjuk semua panggilan")}</button>
+            </div>
+          ) : (
+            <div className="core-call-filter">
+              <Picker
+                label={w("Show", "Tunjuk")}
+                value={caller}
+                onChange={(v) => {
+                  setCaller(v);
+                  setCursor(undefined);
+                }}
+                options={[
+                  { value: "all", label: w("All callers", "Semua pemanggil") },
+                  { value: "known", label: w("Saved contacts", "Kenalan yang disimpan") },
+                  { value: "unknown", label: w("Unknown callers", "Pemanggil tidak dikenali") },
+                ]}
+              />
+            </div>
+          )}
           {list.error ? (
             <Notice error={list.error} />
           ) : !list.data ? (
             <Loading />
           ) : !list.data.items.length ? (
             <p className="core-empty">
-              {w(
-                "No calls yet. Calls appear here once a phone line is connected.",
-                "Belum ada panggilan. Panggilan muncul di sini selepas talian telefon disambungkan.",
-              )}
+              {filter.contact || filter.caller
+                ? w("No calls match.", "Tiada panggilan yang sepadan.")
+                : w(
+                    "No calls yet. Calls appear here once a phone line is connected.",
+                    "Belum ada panggilan. Panggilan muncul di sini selepas talian telefon disambungkan.",
+                  )}
             </p>
           ) : (
             list.data.items.map((c) => (
@@ -520,7 +565,8 @@ export function LocalCalls() {
 function CallDetail({ id }: { id: string }) {
   const w = useWords(),
     ms = useMs(),
-    { client, workspace } = useCore();
+    { client, workspace } = useCore(),
+    { href } = useExperience();
   const call = useResource(() => client.execute("call", { id }), "call|" + id);
   if (call.error) return <Notice error={call.error} />;
   if (!call.data) return <Loading />;
@@ -531,6 +577,21 @@ function CallDetail({ id }: { id: string }) {
       <p>
         {when(c.started_at, ms)} · {seconds(c.duration_seconds)} · {outcomeText(c, w)}
       </p>
+      {c.contact && (
+        <div className="core-call-contact">
+          <p>
+            {w("Contact", "Kenalan")}: <strong>{c.contact.name}</strong>
+          </p>
+          <p className="core-call-contact-links">
+            <a className="text-link" href={href(`/app/contacts?contact=${c.contact.id}`)}>
+              {w("Open contact", "Buka kenalan")}
+            </a>
+            <a className="text-link" href={href(`/app/calls?contact=${c.contact.id}`)}>
+              {w("All their calls", "Semua panggilannya")}
+            </a>
+          </p>
+        </div>
+      )}
       <p>
         {c.disclosure_played_at
           ? w("AI disclosure played", "Makluman AI dimainkan")
