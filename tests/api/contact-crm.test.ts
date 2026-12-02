@@ -318,6 +318,11 @@ test("CSV import previews, fills empty fields only, never turns do-not-contact o
       (await req("POST", "/contacts/import", { rows: rows.slice(1), hash: plan.hash })).status,
       409,
     );
+    // Staff cannot write an import, even with an owner's valid preview hash.
+    assert.equal(
+      (await staff("POST", "/contacts/import", { rows, hash: plan.hash })).status,
+      403,
+    );
     const done = await req("POST", "/contacts/import", { rows, hash: plan.hash });
     assert.equal(done.status, 200);
     assert.deepEqual(done.body.data.counts, { create: 2, update: 2, skip: 0, error: 3 });
