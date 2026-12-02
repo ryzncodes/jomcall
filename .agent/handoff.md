@@ -1,5 +1,28 @@
 # Handoff
 
+## 2026-12-02: bookings from phone calls (branch `claude/bookings-from-calls-326fc3`, pull request open, not merged)
+
+Design: `docs/superpowers/specs/2026-12-03-bookings-from-calls-design.md` (owner answers section 9, build note section 10). One migration: `20261203120000_bookings_from_calls.sql`. Nothing on hosted staging.
+
+**What changed**
+- New per-resource switch `booking_resource.agent_books` (off by default; owners and admins set it under Bookings, Manage resources). With it on, a real phone call's read-back yes confirms the booking in JomCall's own calendar at once (`app_private.agent_book_from_call`, called inside `agent_call('record')`): `source='phone_agent'`, `creator_id` null, `call_id` set, audit `booking.agent_confirmed`. The agent hears `booked`, `slot_taken` or `proposal` (withheld caller, outside hours, off-grid time, lock timeout 1.5 s, contact pending deletion: falls back to the old staff request).
+- A talked-over or cancelled turn withdraws its bookings (`booking.agent_withdrawn`); hang-up, crash and turn failure keep them. Call outcome `booked`.
+- The follow-up item for a booked proposal is created `done` with its `booking_id` (F's `follow_up_from_call_turn` replaced with its 20261202143000 body plus this case).
+- Phone prompt gets one extra rule only when a resource at the call's location has the switch on; every other prompt is byte for byte unchanged. Call summary may say "booked" only when the outcome is `booked`.
+- Web: switch and hint on the resource form; "Booked by the agent" in the day list, booking detail (with View call link) and call outcome words; EN and BM.
+- Phone only. WhatsApp agent booking is next round (owner Q1).
+
+**Verified (2026-12-02, local database and fakes only)**
+- typecheck, `test:guards` 69 of 69, `db:verify-migrations` (63 tables), build:local, build:mock, build:hosted; `tests/engine/phone-booking.test.ts` 8 of 8 (incl. two callers at once, lock fallback, barge-in); phone, booking API and call-summary tests pass.
+- Browser at 390 px, local app, made-up workspace: EN light and BM dark day-list badge, booking detail line, resource switch with hint.
+- `check:core`: see the PR body for the final count; `tests/api/agent-changes.test.ts` "the read writes nothing" failed in the full run and passes alone (it counts whole tables on the shared local database).
+
+**Not verified**
+- No real call; paid 48-case gates not re-run (their fixtures do not exercise the booked rule). The "View call" link was not seen (seeded booking has no call). The owner/admin email per agent booking (owner Q2) is session F's `agent_booked` alert and is not built here.
+
+**Next (owner)**
+- Re-run both paid 48-case gates. Then, in one sitting: apply the migration to staging before the merge, merge, rebuild the agent (engine unchanged; web deploys on merge).
+
 ## 2026-12-03: draft weekly hours (branch `feat/draft-schedules`, not merged)
 
 Design with the owner's answer: `docs/superpowers/specs/2026-12-03-draft-schedules-design.md` section 7. Migration `20261203100100_draft_weekly_hours.sql` (applied to the shared local database with psql, no `schema_migrations` row). Hosted steps: RUNBOOK Step A7.
@@ -1190,3 +1213,13 @@ Branch `fix/hosted-preview-links`, web only, no migration.
 - Fixed: the public pricing page linked "Self-hosting guide" to `/self-host` on the hosted site, which opened "not found". It is now left out when `HOSTED`; the "Source on GitHub" link stays. A guard test (`tests/hosting/preview-routes.test.ts`) fails if a file under `web/components/public` links a preview-only page without `!HOSTED &&` before it. `docs/frontend/screens.md` has dated notes.
 - Verified: typecheck, guards 69 of 69, `check:core` 1502 of 1502, the three builds; the built hosted pricing pages (EN and BM) have no `/self-host` link, mock and local still do. Not checked in a browser (static HTML checked instead).
 - Skipped by owner decision: new landing demo clips and a Gacrux voice sample (paid speech run).
+
+## 2026-12-03: agent builder round two, part 1 (compare, side test panel, live save lines)
+
+Branch `claude/agent-builder-r2-4ad5e5`, pull request open, not merged. No migration.
+
+- Compare two versions: `compareVersions` (`GET /agents/:id/compare?from=<version>&to=<version|draft>`, owners and admins), `packages/domain/src/agent-changes.ts`; More view panel `web/components/core/agent/compare.tsx` (changes in publish-sheet words, changed settings before and after).
+- Test panel beside the agent page at 1280 px and wider (`agent/side-test.tsx`); it sends waiting edits and hours and re-reads the draft revision before a test starts. Phones keep "Try it".
+- Knowledge editors' "Saved" line in an always-present live region (`LiveSaved`). The rest of item 3 was already done by #100.
+
+Verified: typecheck, guards 69/69, `db:verify-migrations` (63 RLS tables), three builds; `check:core` 1501/1502, the one failure is `tests/db/follow-up-alerts.test.ts` "payload", caused by a sibling session's migration `20261203110000` applied to the shared local database (adds `dueAt`), not by this branch. Browser (Playwright, local app on 4211, made-up workspace "Salun Contoh Ujian R2", owner `builder-r2-owner@example.test`): side panel at 1440 px, a test started right after typing froze the new greeting (checked in the database); compare v1 to v2 and v1 to draft at 390 px in English, and Bahasa Melayu with dark theme. Not verified: screen reader; staff view of More (route refuses staff, API test only); side panel in dark theme.

@@ -8,6 +8,7 @@ import type {
   AgentChanges,
   AgentSettings,
   Version,
+  VersionComparison,
 } from "../../contracts/src/core.ts";
 import { AppError } from "../../contracts/src/index.ts";
 import { loadHours, type FrozenHours } from "./knowledge/hours.ts";
@@ -246,20 +247,24 @@ export function diffSnapshot(
 
 const priceCols = "item,aliases,price_sen,stock_note,attributes::text as attributes,language";
 
-// Price lines: skipped when the digests match. Otherwise the confirmed rows
-// are compared with the published set's rows.
-export async function catalogueChanges(
+// Price lines between two price lists: "to" is the draft's confirmed rows or
+// a published set, "from" is a published set (or none). Skipped when the
+// digests match. A list with an item named twice, or more than 200 changed
+// rows, is collapsed to one counted line.
+async function priceLines(
   tx: PoolClient,
   orgId: string,
   agentId: string,
-  draft: DraftFreeze["catalogue"],
-  published: { setId?: string; hash: string } | null | undefined,
+  to: { draft: true } | { setId: string | null },
+  fromSetId: string | null,
 ): Promise<AgentChange[]> {
-  if ((draft?.hash ?? null) === (published?.hash ?? null)) return [];
-  const setId = published?.setId ?? null;
-  const ctes = `with d as (select ${priceCols} from app.catalogue_row where org_id=$1 and agent_id=$2 and status='confirmed'),
+  const toSql =
+    "draft" in to
+      ? `select ${priceCols} from app.catalogue_row where org_id=$1 and agent_id=$2 and status='confirmed'`
+      : `select ${priceCols} from app.catalogue_set_row where org_id=$1 and set_id=$2::uuid`;
+  const ctes = `with d as (${toSql}),
     p as (select ${priceCols} from app.catalogue_set_row where org_id=$1 and set_id=$3::uuid)`;
-  const args = [orgId, agentId, setId];
+  const args = [orgId, "draft" in to ? agentId : to.setId, fromSetId];
   const sum = (
     await tx.query(
       `${ctes} select
@@ -288,6 +293,106 @@ export async function catalogueChanges(
   return rows.map((r) => ({ kind: "price", op: r.op, label: r.item }));
 }
 
+// Price lines: skipped when the digests match. Otherwise the confirmed rows
+// are compared with the published set's rows.
+export async function catalogueChanges(
+  tx: PoolClient,
+  orgId: string,
+  agentId: string,
+  draft: DraftFreeze["catalogue"],
+  published: { setId?: string; hash: string } | null | undefined,
+): Promise<AgentChange[]> {
+  if ((draft?.hash ?? null) === (published?.hash ?? null)) return [];
+  return priceLines(tx, orgId, agentId, { draft: true }, published?.setId ?? null);
+}
+
+const kualaLumpurToday = async (tx: PoolClient): Promise<string> =>
+  (
+    await tx.query(
+      "select (now() at time zone 'Asia/Kuala_Lumpur')::date::text as today",
+    )
+  ).rows[0].today;
+
+type SnapshotLike = Version["snapshot"] & {
+  facts?: CoreFact[];
+  rules?: CoreRule[];
+};
+
+// A published snapshot in the shape of a draft freeze, so diffSnapshot can
+// compare two versions. Keys absent on old versions read as empty.
+export function snapshotAsFreeze(s: Version["snapshot"]): DraftFreeze {
+  const v = s as SnapshotLike;
+  return {
+    settings: v.settings,
+    knowledge: (v.knowledge ?? []).map((k) => ({
+      kind: k.kind,
+      name: k.name,
+      content: k.content,
+    })),
+    packs: v.packs ?? [],
+    facts: v.facts ?? [],
+    rules: v.rules ?? [],
+    catalogue: v.catalogue
+      ? { hash: v.catalogue.hash, rows: v.catalogue.rows }
+      : null,
+    hours: v.hours ?? [],
+  };
+}
+
+// What changes going from one version to another (or to the draft). Owners
+// and admins only (the route checks). Reads only.
+export async function compareVersions(
+  tx: PoolClient,
+  orgId: string,
+  agentId: string,
+  fromId: string,
+  toId: string | "draft",
+): Promise<VersionComparison> {
+  const read = async (versionId: string) => {
+    const row = (
+      await tx.query(
+        "select id,sequence,created_at,snapshot from app.agent_version where org_id=$1 and agent_id=$2 and id=$3",
+        [orgId, agentId, versionId],
+      )
+    ).rows[0];
+    if (!row) throw new AppError("NOT_FOUND", 404);
+    return row as Pick<Version, "id" | "sequence" | "created_at" | "snapshot">;
+  };
+  const from = await read(fromId);
+  const today = await kualaLumpurToday(tx);
+  const fromSet = from.snapshot.catalogue?.setId ?? null;
+  if (toId === "draft") {
+    const freeze = await draftFreeze(tx, orgId, agentId);
+    const changes = [
+      ...diffSnapshot(from.snapshot, freeze, today),
+      ...(await catalogueChanges(tx, orgId, agentId, freeze.catalogue, from.snapshot.catalogue)),
+    ];
+    return {
+      from: { id: from.id, sequence: from.sequence, created_at: from.created_at },
+      to: null,
+      settings: { from: from.snapshot.settings, to: freeze.settings },
+      count: changes.reduce((n, c) => n + (c.count ?? 1), 0),
+      changes,
+    };
+  }
+  const to = await read(toId);
+  const toFreeze = snapshotAsFreeze(to.snapshot);
+  const toSet = to.snapshot.catalogue?.setId ?? null;
+  const changes = [
+    ...diffSnapshot(from.snapshot, toFreeze, today),
+    ...((from.snapshot.catalogue?.hash ?? null) === (to.snapshot.catalogue?.hash ?? null)
+      ? []
+      : await priceLines(tx, orgId, agentId, { setId: toSet }, fromSet)),
+  ];
+  return {
+    from: { id: from.id, sequence: from.sequence, created_at: from.created_at },
+    to: { id: to.id, sequence: to.sequence, created_at: to.created_at },
+    settings: { from: from.snapshot.settings, to: to.snapshot.settings },
+    count: changes.reduce((n, c) => n + (c.count ?? 1), 0),
+    changes,
+  };
+}
+
 export async function agentChanges(
   tx: PoolClient,
   orgId: string,
@@ -309,11 +414,7 @@ export async function agentChanges(
       ).rows[0]?.snapshot ?? null)
     : null;
   const freeze = await draftFreeze(tx, orgId, agentId);
-  const today = (
-    await tx.query(
-      "select (now() at time zone 'Asia/Kuala_Lumpur')::date::text as today",
-    )
-  ).rows[0].today;
+  const today = await kualaLumpurToday(tx);
   const changes = [
     ...diffSnapshot(snapshot, freeze, today),
     ...(await catalogueChanges(
