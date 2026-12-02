@@ -46,7 +46,9 @@ test("switch off: the read-back yes records a proposal for staff, as before", as
   try {
     await f.publish();
     const call = await live(f);
-    await readBackAndYes(f, call);
+    const yes = await readBackAndYes(f, call);
+    // The prompt of a business with the switch off is unchanged.
+    assert.doesNotMatch(yes.seen[0].stable, /book_slot can confirm a booking by itself/);
     const recorded = await f.proposals(call.callId);
     assert.equal(recorded.length, 1);
     assert.equal(recorded[0].state, "pending");
@@ -71,6 +73,7 @@ test("switch on: the agent confirms a free slot, links it, and the queue item is
     assert.equal(Date.parse(result.booking.startAt), Date.parse(f.slotStart));
     // The model sees the structured result, which decides what it says.
     assert.match(JSON.stringify(yes.seen[1].messages), /booked/);
+    assert.match(yes.seen[0].stable, /book_slot can confirm a booking by itself/);
     assert.match(result.booking.startAt, /\+08:00$/);
 
     const [b] = await bookings(f);

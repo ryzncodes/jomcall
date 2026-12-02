@@ -257,3 +257,18 @@ declare p record;v_item uuid;v_old uuid;v_booked uuid;begin
  end loop;
  return null;
 end$$;
+
+-- 6. Call summaries: a call the agent booked counts like a booking request
+-- when deciding whether one completed turn is enough.
+do $migration$
+declare body text;hits int;
+ old constant text=$o$'message','booking_proposed'))then$o$;
+ new constant text=$n$'message','booking_proposed','booked'))then$n$;
+begin
+ select pg_get_functiondef('app_private.call_summary(text,text,uuid,uuid,jsonb)'::regprocedure) into body;
+ if position(new in body)>0 then return;end if;
+ hits=(length(body)-length(replace(body,old,'')))/length(old);
+ if hits<>1 then raise exception 'call_summary: expected one outcome list, found %',hits;end if;
+ execute replace(body,old,new);
+end
+$migration$;

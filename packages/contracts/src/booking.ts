@@ -13,6 +13,9 @@ export const resourceUpdate = z
   .object({
     ...resourceFields,
     active: z.boolean(),
+    // Lets the agent confirm free times itself on real phone calls (off by
+    // default). Left out: unchanged.
+    agentBooks: z.boolean().optional(),
     expectedRevision: z.number().int().positive(),
   })
   .strict();
@@ -31,6 +34,7 @@ export type Resource = {
   name: string;
   duration_minutes: number;
   active: boolean;
+  agent_books: boolean;
   revision: number;
 };
 export type Slot = {
@@ -81,7 +85,11 @@ export type Booking = {
   end_at: string;
   timezone: "Asia/Kuala_Lumpur";
   status: "requested" | "confirmed" | "cancelled";
-  source: "staff" | "reviewed_test";
+  source: "staff" | "reviewed_test" | "phone_agent";
+  // The real phone call an agent booking came from (null otherwise).
+  call_id: string | null;
+  // Null for a booking the agent made on a call.
+  creator_id: string | null;
   revision: number;
 };
 export type BookingInput = z.infer<typeof bookingInput>;
