@@ -76,7 +76,9 @@ create function app_private.contact_field_limit()returns trigger language plpgsq
  return new;
 end$$;
 create trigger contact_field_limit before insert or update of archived on app.contact_field for each row execute function app_private.contact_field_limit();
+grant create on schema app_private to jomcall_jobs;
 alter function app_private.contact_field_limit()owner to jomcall_jobs;
+revoke create on schema app_private from jomcall_jobs;
 revoke all on function app_private.contact_field_limit()from public;
 
 -- "Not the same person": a pair never suggested again. a < b.
@@ -260,9 +262,11 @@ grant select,update(phone_e164,email,lead_status,source,tags,custom,do_not_conta
 grant insert on app.contact_note to jomcall_jobs;
 grant select,insert,update(undone_at,undone_by)on app.contact_merge to jomcall_jobs;
 grant select on app.privacy_job to jomcall_jobs;
+grant create on schema app_private to jomcall_jobs;
 alter function app_private.contact_merge(uuid,uuid,int,int)owner to jomcall_jobs;
 alter function app_private.contact_unmerge(uuid,int)owner to jomcall_jobs;
 alter function app_private.contact_merge_export(uuid)owner to jomcall_jobs;
+revoke create on schema app_private from jomcall_jobs;
 revoke all on function app_private.contact_merge(uuid,uuid,int,int),app_private.contact_unmerge(uuid,int),app_private.contact_merge_export(uuid)from public;
 grant execute on function app_private.contact_merge(uuid,uuid,int,int),app_private.contact_unmerge(uuid,int),app_private.contact_merge_export(uuid)to jomcall_app;
 grant select on app.contact_field to jomcall_jobs;
