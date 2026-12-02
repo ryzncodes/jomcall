@@ -66,7 +66,7 @@ All must hold, checked in SQL in the `record` transaction; otherwise a proposal 
 If check 6 fails, nothing is recorded, the pending read-back is cleared, and the result is `slot_taken`: the agent says that time was just taken and offers to check other times. Checks 2-5 failing record a proposal, as today.
 
 ### 5.3 Data
-- `app.booking.source` gains `phone_agent` (and `whatsapp_agent` if section 9 Q1 says yes). `creator_id` becomes nullable, required for every source except the agent ones (check constraint).
+- `app.booking.source` gains `phone_agent` (phone only this round, owner 2026-12-03). `creator_id` becomes nullable, required for every source except the agent ones (check constraint).
 - `app.booking.call_id` (nullable, foreign key to the call, `on delete set null`) so the booking links to its call and the call to its booking.
 - `app.call_proposal.booking_id` (nullable): the confirmed booking this proposal created. The proposal is still inserted, so the call log outcome, the call summary and the follow-up queue keep working.
 - Audit: `booking.agent_confirmed`, actor null, written by `agent_call`.
@@ -118,6 +118,6 @@ Bookings are already in the contact export and are deleted with the contact. `ca
 
 ## 9. Open questions for the owner
 Asked one at a time, highest impact first. The opt-in is the builder's default (per resource, off), not a question.
-- Q1. WhatsApp now or later? (WhatsApp turns run through a separate function, `whatsapp_work`, and have no read-back yet.)
+- Q1. WhatsApp now or later? **Answered 2026-12-03: phone only this round; WhatsApp agent booking waits for the next round.**
 - Q2. Should an agent booking email the owner and admins?
 - Q3. What the caller hears when booked.
