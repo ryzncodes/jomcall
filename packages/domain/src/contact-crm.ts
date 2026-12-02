@@ -376,7 +376,13 @@ export async function planImport(
     const base = { row: i + 1, contactId: null, fields: [], error: null };
     if (typeof c === "string")
       return {
-        plan: { ...base, action: "error", name: null, phone: null, error: c },
+        plan: {
+          ...base,
+          action: "error",
+          name: unsafeCell(rows[i].name ?? "").trim().slice(0, 120) || null,
+          phone: null,
+          error: c,
+        },
       };
     const who = { name: c.name, phone: c.phone };
     if (c.phone && seen.has(c.phone))
@@ -526,7 +532,7 @@ export async function exportCsv(tx: PoolClient, ctx: TenantContext) {
   ] as const;
   const rows = (
     await tx.query(
-      `select c.*,(select jsonb_object_agg(k,g)from(select distinct on(channel,purpose)channel||':'||purpose as k,granted as g
+      `select c.*,to_char(c.created_at at time zone 'Asia/Kuala_Lumpur','YYYY-MM-DD HH24:MI')as created_kl,(select jsonb_object_agg(k,g)from(select distinct on(channel,purpose)channel||':'||purpose as k,granted as g
          from app.consent_record r where r.org_id=c.org_id and r.contact_id=c.id order by channel,purpose,created_at desc,id desc)x)as consent
        from app.contact c where c.org_id=$1 and not c.deletion_pending order by c.created_at,c.id`,
       [ctx.orgId],
@@ -543,7 +549,7 @@ export async function exportCsv(tx: PoolClient, ctx: TenantContext) {
     EXPORT_HEADERS.doNotContact,
     ...fields.map((f) => f.label + (f.archived ? " (archived)" : "")),
     ...consentKeys.map(([ch, p]) => `Consent ${ch} ${p}`),
-    "Created",
+    "Created (Asia/Kuala_Lumpur)",
   ];
   const yn = (v: unknown) => (v === true ? "yes" : v === false ? "no" : "");
   const body = rows.map((r) => [
@@ -560,7 +566,7 @@ export async function exportCsv(tx: PoolClient, ctx: TenantContext) {
       return v === undefined ? "" : typeof v === "boolean" ? yn(v) : safeCell(String(v));
     }),
     ...consentKeys.map(([ch, p]) => yn(r.consent?.[`${ch}:${p}`])),
-    new Date(r.created_at).toISOString(),
+    r.created_kl,
   ]);
   return { csv: toCsv([header, ...body]), count: rows.length };
 }

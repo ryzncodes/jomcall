@@ -95,8 +95,11 @@ Unmerge (one merge record):
 - Moves back exactly the rows recorded (those still on S); rows made after the
   merge stay on S. Restores A's phone and clears `merged_into`. Field values S
   took from A are put back to empty only if S still holds that value.
-  Do-not-contact turned on by the merge is turned off again only if no one
-  changed it since; a note records it either way.
+  Do-not-contact stays on after unmerge, even when the merge turned it on, and
+  a note on S says so; staff turn it off by hand with a reason. A also keeps
+  its own do-not-contact. (Build note 2026-12-02: the earlier draft turned it
+  off again when no one had changed it since; keeping it on is the safer
+  reading of "keep do-not-contact history".)
 
 ## 6. CSV import and export
 
@@ -121,7 +124,8 @@ Import (owners and admins):
 
 Export (owners and admins): one CSV of all active contacts with every field,
 custom field labels as headers, do-not-contact and the latest consent per
-channel and purpose. Values starting with `=`, `+`, `-`, `@`, tab or carriage
+channel and purpose, and the created time in Asia/Kuala_Lumpur
+(`YYYY-MM-DD HH:MM`). Values starting with `=`, `+`, `-`, `@`, tab or carriage
 return get a leading apostrophe, except the E.164 phone column; import strips
 that apostrophe so an export can be imported back unchanged. Audited.
 

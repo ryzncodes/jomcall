@@ -228,6 +228,158 @@
   align-items: center;
   gap: 8px;
 }
+/* Contact fields, duplicates, merge, CSV (contact fields design, 2026-12-03) */
+.crm-tools {
+  margin: 0 0 20px;
+}
+.crm-tools .core-actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.crm-panel {
+  margin: 12px 0 0;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.crm-panel h3 {
+  font-size: 18px;
+}
+.crm-panel h4 {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.crm-panel > p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--secondary);
+}
+.crm-panel .button {
+  justify-self: start;
+}
+.crm-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 14px 16px;
+}
+.crm-columns .product-field label {
+  overflow-wrap: anywhere;
+}
+.crm-plan {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.crm-plan li {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: 2px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.crm-plan li span {
+  color: var(--secondary);
+  grid-row: span 2;
+}
+.crm-plan li strong {
+  overflow-wrap: anywhere;
+}
+.crm-plan li small {
+  color: var(--secondary);
+}
+.crm-plan li[data-action="error"] small {
+  color: var(--ink);
+  font-weight: 600;
+}
+.crm-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 0 15px 12px;
+}
+.crm-filters input {
+  min-height: 44px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.crm-facts {
+  margin: -8px 0 20px;
+  display: grid;
+  gap: 12px;
+}
+.crm-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.crm-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.crm-chip-status {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #23392f;
+  font-weight: 600;
+}
+.crm-facts dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 13px;
+}
+.crm-facts .crm-fact {
+  display: contents;
+}
+.crm-facts dt {
+  color: var(--secondary);
+}
+.crm-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.crm-warning {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  background: var(--wash);
+  border-left: 2px solid var(--ink);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.crm-warning svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.crm-confirm {
+  padding: 14px 16px;
+  background: var(--wash);
+  border-radius: 8px;
+}
+.crm-confirm p {
+  margin-top: 0;
+}
 .core-hours-day {
   border-bottom: 1px solid var(--line);
   padding: 12px 0;
