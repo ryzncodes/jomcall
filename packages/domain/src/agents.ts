@@ -14,7 +14,12 @@ import {
   freezeCatalogue,
   restoreCore,
 } from "./knowledge/snapshot.ts";
-import { agentChanges, changeToken, draftFreeze } from "./agent-changes.ts";
+import {
+  agentChanges,
+  changeToken,
+  compareVersions,
+  draftFreeze,
+} from "./agent-changes.ts";
 export async function agentsRoute(
   tx: PoolClient,
   ctx: TenantContext,
@@ -25,7 +30,7 @@ export async function agentsRoute(
   query: URLSearchParams,
 ) {
   const m = path.match(
-    /^\/agents\/([^/]+)\/(draft|knowledge|publish|versions|restore|changes)(?:\/([^/]+))?$/,
+    /^\/agents\/([^/]+)\/(draft|knowledge|publish|versions|restore|changes|compare)(?:\/([^/]+))?$/,
   );
   if (!m) return;
   const id = uuid.parse(m[1]),
@@ -56,6 +61,12 @@ export async function agentsRoute(
     await load();
     if (action === "draft") return load();
     if (action === "changes") return agentChanges(tx, ctx.orgId, id);
+    if (action === "compare") {
+      const q = z
+        .object({ from: uuid, to: z.union([uuid, z.literal("draft")]) })
+        .parse({ from: query.get("from"), to: query.get("to") });
+      return compareVersions(tx, ctx.orgId, id, q.from, q.to);
+    }
     if (action === "knowledge")
       return (
         await tx.query(

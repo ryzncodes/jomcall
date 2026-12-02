@@ -1,6 +1,7 @@
 "use client";
 // Knowledge core editor (local app only): packs, pack fact fields, free facts,
 // rules and catalogue rows. Mock preview does not use it.
+import { LiveSaved } from "./agent/live";
 import { Picker } from "@/components/picker";
 import { useState } from "react";
 import type { Input } from "../../../packages/contracts/src/core";
@@ -128,7 +129,8 @@ export function KnowledgeCoreEditor({
   if (!data || !packs.data) return <p role="status">{w("Loading knowledge…", "Memuatkan pengetahuan…")}</p>;
   return (
     <div className="builder-fields knowledge-core">
-      <Notice {...a} />
+      <Notice error={a.error} />
+      <LiveSaved saved={a.saved && !a.error} />
 
       {show("packs") && (
       <section aria-labelledby="kc-packs">
@@ -263,8 +265,13 @@ export function KnowledgeCoreEditor({
       {show("rules") && (
       <section aria-labelledby="kc-rules">
         <h3 id="kc-rules">{w("Rules (they outrank everything)", "Peraturan (mengatasi semua)")}</h3>
-        {packs.data
-          .filter((p) => data.packs.includes(p.id) || p.id === "every-business")
+        {[
+          ...packs.data
+            .filter((p) => data.packs.includes(p.id) || p.id === "every-business")
+            .map((p) => ({ id: p.id, rules: p.rules, forType: false })),
+          // Rules for the workspace's business type, shown and saved like pack rules.
+          ...(data.typeRules ? [{ id: data.typeRules.packId, rules: data.typeRules.rules, forType: true }] : []),
+        ]
           .flatMap((p) =>
             p.rules.map((r) => {
               const o = data.rules.find((x) => x.pack_id === p.id && x.pack_rule_id === r.id);
@@ -287,7 +294,10 @@ export function KnowledgeCoreEditor({
                   <label className="core-check">
                     <input type="checkbox" checked={on} disabled={busy} onChange={(e) => save(e.target.checked, text)} />
                     <span>
-                      <strong>{w(...kindWords[r.kind as Kind])}</strong>
+                      <strong>
+                        {w(...kindWords[r.kind as Kind])}
+                        {p.forType && <span className="core-tag">{w("For your business type", "Untuk jenis perniagaan anda")}</span>}
+                      </strong>
                       <small>{o ? o.text : w(r.text.en, r.text.ms)}</small>
                     </span>
                   </label>
