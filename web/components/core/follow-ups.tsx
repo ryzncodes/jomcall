@@ -151,8 +151,8 @@ export function LocalFollowUps() {
             : w(`To follow up (${open} open)`, `Untuk disusuli (${open} terbuka)`)
         }
         description={w(
-          "Messages, booking requests and requests for staff from your agent's calls and chats.",
-          "Mesej, permintaan tempahan dan permintaan untuk kakitangan daripada panggilan dan sembang ejen anda.",
+          "Messages, booking requests and requests for staff from your agent's calls and chats, and tasks your team adds.",
+          "Mesej, permintaan tempahan dan permintaan untuk kakitangan daripada panggilan dan sembang ejen anda, serta tugasan yang ditambah pasukan anda.",
         )}
       />
       <div className="core-actions follow-up-add-bar">

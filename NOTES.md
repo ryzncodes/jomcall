@@ -186,3 +186,10 @@ Deviations from `docs/superpowers/specs/2026-11-26-call-summary-design.md`, each
 - The bookings count travels as `error.count` beside the code (`AppError`'s third argument, `CoreError.count`). It is a number only, never personal data. Archive and resource refusals now also carry it; only the hours screen names it.
 - Restore: the page's queue refuses (not delays) other writes while held, with `RESTORE_IN_PROGRESS`; the restore writes through the raw queue it is handed. Hours are not held: restore never touches them.
 - A closed-date union over 366 after a merge is refused by the server's validation as before; not special-cased.
+
+## 2026-12-03: follow-up extras (branch `claude/follow-ups-outbound-ba97ba`)
+
+- The Add follow-up form has no contact picker; the command takes `contactId` and the screen sends null. A picker can follow.
+- The weekly report's "booking requests" counts agent booking follow-ups, not bookings, because real calls do not create bookings yet (another session is building that).
+- Digests run only for the `local`, `staging` and `prod` namespaces unless organizations are passed, so test namespaces on the shared local database do not email each other's workspaces.
+- A digest left queued for more than a day is marked failed by the next scheduling pass instead of a separate requeue function.

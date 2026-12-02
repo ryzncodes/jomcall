@@ -1,5 +1,31 @@
 # Handoff
 
+## 2026-12-03: follow-up extras (branch `claude/follow-ups-outbound-ba97ba`, pull request open, not merged)
+
+Design: `docs/superpowers/specs/2026-12-03-follow-up-extras-design.md` (decisions E1-E6 are the builder's calls, for the owner to read). One migration: `20261203130000_follow_up_extras.sql`. Outbound design (item 4, owner's answers recorded, nothing built yet): `docs/superpowers/specs/2026-12-03-outbound-design.md`.
+
+**What changed**
+- Manual follow-ups: "Add follow-up" on `/app/follow-ups` (text, assignee, due time; no contact picker yet). Source `manual`, kind `task`; staff may assign only themselves. No new-item email; the assignee gets the assigned email when someone else adds it for them. Web command `createFollowUp` (`POST /follow-ups`), SQL `app_private.follow_up_create`.
+- Overdue reminders: one email per item revision once its due time passes, only 08:00-20:00 Kuala Lumpur and up to 24 hours late, to the assignee (or owners and admins when unassigned).
+- Morning summary (08:00-11:00 KL, off by default, only when items are open) and weekly report (Monday 08:00-12:00 KL, owners and admins, workspaces with a phone number, a connected WhatsApp number or an answered call that week): counts only, English then BM. Queued by `app_private.queue_scheduled_mail` every five minutes from the engine; sent through the outbox as `member.digest` (`engine/src/member-digest.ts`).
+- Per-member email switches on Settings, Email notifications (`app.member_notification`; commands `notificationSettings`, `saveNotificationSettings`). Staff see three switches; owners and admins five.
+- Backlog item 2 (sidebar count, 50-item lists, Undo wording) was already fixed on `main` by #101; no change.
+
+**Verified (2026-12-03, local database, local mail catcher and fakes only)**
+- `npm run typecheck`, `npm run test:guards` 69 of 69, `npm run check:core` 1514 of 1514, `npm run db:verify-migrations` (65 tables with row-level security), `build:local`, `build:mock`, `build:hosted` (test origins).
+- Mailpit: the assigned, overdue, morning and weekly emails, with no customer name, number or text.
+- Browser, local app at 390 px with a made-up workspace: owner list with manual items and an overdue line, the Add form (item added with "Due tomorrow"), Settings, Email notifications saved and stored; Bahasa Melayu with dark theme on both pages; staff account (assignee "Me / Nobody", "Added by <owner email>", three switches).
+
+**Not verified**
+- Nothing on hosted staging; no real email service; no person has used it.
+- The weekly "booking requests" figure counts agent booking items only; whether calls will make bookings directly is open with the bookings session.
+
+**Deploy order**
+- Apply `20261203130000_follow_up_extras.sql` to the hosted database, then rebuild the engine (an older engine does not know `member.digest` and fails those jobs), then merge so Vercel deploys the web. No agent or voice rebuild.
+
+**Next**
+- Owner reads E1-E6; outbound phase 1 (callback workflows) per the owner's answers in the outbound design, in its own pull request.
+
 ## 2026-12-02: merges #94 to #101, staging migrated and rebuilt, Valkey on a volume
 
 **What changed**
