@@ -25,6 +25,15 @@ export class AgentRepository {
     await this.pool.query("select 1");
     return true;
   }
+  // Gap asks and catalogue lookup scores past their keep time (2026-12-03);
+  // the setting row decides how long. Counts only, never question text.
+  async retention(): Promise<{ asks: number; stats: number }> {
+    return (
+      await this.pool.query(
+        "select app_private.knowledge_retention() as value",
+      )
+    ).rows[0].value;
+  }
   async op(
     action: string,
     id: string | null = null,

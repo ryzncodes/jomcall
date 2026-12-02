@@ -1146,3 +1146,11 @@ Branch `docs/first-run-design`. Design `docs/superpowers/specs/2026-11-21-first-
 - Website reading approved by the owner 2026-11-21 ("Yes, with safety guards", F12): own pull request after the checklist, every guard in section 6, then add to the AGENTS.md outbound list. Google Maps and social pages stay parked (F11). Setup reader confirmed on in production.
 - Not verified: Google Maps Platform storage terms for Places content; how forwarded calls arrive (caller number).
 - Next: owner reads the doc; then a build plan.
+
+## 2026-12-03: gap ask retention and a tunable catalogue score floor
+
+Branch `feat/knowledge-retention`, pull request open, not merged. Migration `20261203100000_knowledge_retention.sql` (applied to the shared local database with psql, no `schema_migrations` row; NOT on hosted).
+
+- `app.knowledge_setting` (one row: floor 0.3, asks kept 180 days, scores 90 days), `app.catalogue_lookup_stat` (org, time, best score, floor, rows returned; no text), `app_private.knowledge_lookup` reads the floor and records the score, `app_private.knowledge_retention()` called hourly by the agent runner, `app_private.catalogue_score_report(days)` for the operator.
+- Owner steps: RUNBOOK step A6 (migration before merge, then agent rebuild).
+- Verified: `tests/db/knowledge-retention.test.ts` 3/3, plus core-tools-channels and knowledge-core API tests; full checks in the PR body. Not verified: the hourly sweep on a running agent; how the floor should move (needs real traffic).
