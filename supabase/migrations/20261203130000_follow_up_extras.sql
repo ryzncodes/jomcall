@@ -103,7 +103,7 @@ $$;
 -- 2. Alerts: manual items, settings, overdue ------------------------------
 
 alter table app.follow_up_alert drop constraint follow_up_alert_reason_check;
-alter table app.follow_up_alert add constraint follow_up_alert_reason_check check(reason in('new','assigned','overdue'));
+alter table app.follow_up_alert add constraint follow_up_alert_reason_check check(reason in('new','assigned','overdue','agent_booked'));
 
 -- New item: as before for agent items (owners and admins with the switch
 -- on); a manual item emails only an assignee other than its author.
@@ -134,20 +134,56 @@ declare v uuid;begin
  return null;
 end$$;
 
+-- A booking the agent made itself on a phone call (owner decision
+-- 2026-12-03, bookings from calls): the call's follow-up is made already
+-- done with its confirmed booking and no closer, either inserted or, for a
+-- request repeated after a cut-off turn, an open item updated to done.
+-- Owners and admins with the new-item switch on get one email each. A staff
+-- "Confirm booking" sets closed_by, so it never matches.
+create function app_private.follow_up_alert_agent_booked()returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if current_setting('jomcall.follow_up_backfill',true)='on' then return null;end if;
+ with a as(
+  insert into app.follow_up_alert(org_id,namespace,follow_up_id,user_id,reason,event_revision)
+  select new.org_id,new.namespace,new.id,m.user_id,'agent_booked',new.revision
+   from app.member m where m.org_id=new.org_id and m.active and m.role in('owner','admin')
+    and app_private.notify_on(m.org_id,m.user_id,'new')
+   order by m.user_id
+  on conflict(follow_up_id,user_id,reason,event_revision)do nothing
+  returning id)
+ insert into app.outbox(org_id,namespace,kind,resource_id)select new.org_id,new.namespace,'follow_up.alert',a.id from a;
+ return null;
+end$$;
+create trigger follow_up_alert_agent_booked after insert on app.follow_up for each row
+ when(new.source='call' and new.state='done' and new.booking_id is not null and new.closed_by is null)
+ execute function app_private.follow_up_alert_agent_booked();
+create trigger follow_up_alert_agent_booked_update after update on app.follow_up for each row
+ when(new.source='call' and old.state='open' and new.state='done' and new.booking_id is not null and new.closed_by is null
+  and old.booking_id is distinct from new.booking_id)
+ execute function app_private.follow_up_alert_agent_booked();
+grant select(start_at)on app.booking to jomcall_jobs;
+
 -- Engine: what to send for one claimed alert, checked again at send time
 -- (body from 20261202143000, plus): the recipient's switch for the reason;
 -- for an overdue reminder, the item is still past the due time it had when
 -- queued (same revision) and the recipient is still its assignee, or, for
--- an unassigned item, still an owner or admin. The payload adds dueAt.
+-- an unassigned item, still an owner or admin; for an agent booking, the
+-- item is done and its booking still confirmed, and the recipient is still
+-- an owner or admin. The payload adds dueAt and bookingStartAt.
 create or replace function app_private.follow_up_alert_payload(p_outbox uuid,p_namespace text)returns jsonb language plpgsql security definer set search_path='' as $$
-declare o app.outbox;a app.follow_up_alert;f app.follow_up;v_email text;v_role text;begin
+declare o app.outbox;a app.follow_up_alert;f app.follow_up;v_email text;v_role text;v_status text;v_start timestamptz;begin
  select * into o from app.outbox where id=p_outbox and namespace=p_namespace and kind='follow_up.alert';if not found then return null;end if;
  select * into a from app.follow_up_alert where id=o.resource_id and org_id=o.org_id for update;
  if not found or a.state<>'queued' then return null;end if;
  select * into f from app.follow_up where org_id=a.org_id and id=a.follow_up_id;
  select m.role into v_role from app.member m where m.org_id=a.org_id and m.user_id=a.user_id and m.active;
- if f.id is not null and f.state='open' and v_role is not null
-  and app_private.notify_on(a.org_id,a.user_id,a.reason)
+ if a.reason='agent_booked' then
+  select b.status,b.start_at into v_status,v_start from app.booking b where b.org_id=f.org_id and b.id=f.booking_id;
+ end if;
+ if f.id is not null and v_role is not null
+  and(case when a.reason='agent_booked' then f.state='done' and v_status='confirmed' and v_role in('owner','admin')
+   else f.state='open' end)
+  and app_private.notify_on(a.org_id,a.user_id,case when a.reason='agent_booked' then 'new' else a.reason end)
   and(a.reason<>'assigned' or f.assignee_user_id is not distinct from a.user_id)
   and(a.reason<>'overdue' or(f.revision=a.event_revision and f.due_at is not null and f.due_at<=now()
    and(f.assignee_user_id=a.user_id or(f.assignee_user_id is null and v_role in('owner','admin')))))
@@ -160,7 +196,7 @@ declare o app.outbox;a app.follow_up_alert;f app.follow_up;v_email text;v_role t
  end if;
  update app.follow_up_alert set attempts=attempts+1 where id=a.id;
  return jsonb_build_object('operationId',o.operation_id,'email',v_email,'reason',a.reason,'kind',f.kind,'source',f.source,
-  'createdAt',f.created_at,'followUpId',f.id,'orgId',f.org_id,'dueAt',f.due_at);
+  'createdAt',f.created_at,'followUpId',f.id,'orgId',f.org_id,'dueAt',f.due_at,'bookingStartAt',v_start);
 end$$;
 
 -- 3. Digests -------------------------------------------------------------
@@ -316,6 +352,7 @@ $$;
 
 alter function app_private.follow_up_create(text,uuid,timestamptz,uuid,text)owner to jomcall_jobs;
 alter function app_private.notify_on(uuid,uuid,text)owner to jomcall_jobs;
+alter function app_private.follow_up_alert_agent_booked()owner to jomcall_jobs;
 alter function app_private.digest_window(date)owner to jomcall_jobs;
 alter function app_private.queue_scheduled_mail(text,timestamptz,uuid[])owner to jomcall_jobs;
 alter function app_private.member_digest_payload(uuid,text)owner to jomcall_jobs;
@@ -323,6 +360,7 @@ alter function app_private.ack_member_digest(uuid,text,boolean)owner to jomcall_
 revoke create on schema app_private from jomcall_jobs;
 revoke all on function app_private.follow_up_create(text,uuid,timestamptz,uuid,text)from public;
 revoke all on function app_private.notify_on(uuid,uuid,text)from public;
+revoke all on function app_private.follow_up_alert_agent_booked()from public;
 revoke all on function app_private.digest_window(date)from public;
 revoke all on function app_private.queue_scheduled_mail(text,timestamptz,uuid[])from public;
 revoke all on function app_private.member_digest_payload(uuid,text)from public;

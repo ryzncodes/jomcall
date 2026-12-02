@@ -65,7 +65,9 @@ export function LocalFollowUps() {
   const [moreError, setMoreError] = useState<unknown>();
   const [undo, setUndo] = useState<FollowUp | null>(null);
   const [highlight, setHighlight] = useState<string>();
-  const [linkClosed, setLinkClosed] = useState(false);
+  // A linked item that is already done (an agent booking's email links one):
+  // shown on the Done tab even when it is past the first page.
+  const [linkedDone, setLinkedDone] = useState<FollowUp>();
   const [linkGone, setLinkGone] = useState(false);
   const [linkError, setLinkError] = useState<unknown>();
   // Items replaced by a command's answer until the next read shows them.
@@ -73,7 +75,11 @@ export function LocalFollowUps() {
   const [adding, setAdding] = useState(false);
 
   const extra = more?.view === view ? more : undefined;
-  const items = dedupe([...(first.data?.items ?? []), ...(extra?.items ?? [])])
+  const items = dedupe([
+    ...(first.data?.items ?? []),
+    ...(extra?.items ?? []),
+    ...(view === "done" && linkedDone ? [linkedDone] : []),
+  ])
     .map((f) => {
       const p = patched[f.id];
       return p && p.revision >= f.revision ? p : f;
@@ -100,8 +106,9 @@ export function LocalFollowUps() {
     return findOne(id);
   });
 
-  // ?item=<id>: scroll to it and mark it, or say it is closed or gone. An
-  // open item past the first page is read on its own and shown after it.
+  // ?item=<id>: scroll to it and mark it, or say it is gone. An open item
+  // past the first page is read on its own and shown after it; a closed one
+  // opens the Done tab with it marked.
   const linkDone = useRef(false);
   useEffect(() => {
     if (!linked || linkDone.current || view !== "open" || !first.data) return;
@@ -120,7 +127,11 @@ export function LocalFollowUps() {
       }
       if (!found) setLinkGone(true);
       else if (found.state === "open") setHighlight(linked);
-      else setLinkClosed(true);
+      else {
+        setLinkedDone(found);
+        setView("done");
+        setHighlight(linked);
+      }
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linked, first.data, view]);
@@ -200,11 +211,6 @@ export function LocalFollowUps() {
           </button>
         ))}
       </div>
-      {linkClosed && view === "open" && (
-        <p className="core-hint" role="status">
-          {w("This item is already closed.", "Item ini sudah ditutup.")}
-        </p>
-      )}
       {linkGone && view === "open" && (
         <p className="core-hint" role="status">
           {w(
