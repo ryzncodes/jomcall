@@ -59,7 +59,13 @@ export function Compare({
       <div className="agent-compare-pick">
         <label>
           <span>{w("From", "Dari")}</span>
-          <select value={from} onChange={(e) => setFrom(e.target.value)}>
+          <select
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              if (e.target.value === to) setTo("draft");
+            }}
+          >
             {versions.map((v) => (
               <option key={v.id} value={v.id}>
                 {label(v)}

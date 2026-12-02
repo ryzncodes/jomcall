@@ -3254,3 +3254,52 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* The test panel beside the agent page on a wide screen. */
+.agent-split {
+  display: grid;
+  grid-template-columns: minmax(0, 640px) minmax(340px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.agent-side {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 12px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  min-width: 0;
+}
+.agent-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agent-side-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+/* Inside the side panel the test is one column whatever the window width,
+   and an open conversation sits above the controls. */
+.agent-side .core-test-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.agent-side .core-test-controls {
+  display: block;
+}
+.agent-side .core-test-open > .core-test-conversation {
+  order: -1;
+}
+.agent-side .core-test-welcome {
+  min-height: 0;
+}
+.agent-side .core-test-mode {
+  flex-wrap: wrap;
+}
