@@ -116,3 +116,53 @@ test("applying an import adds its prices, merges no packs, closes only the impor
     await x.f.close();
   }
 });
+
+test("an import's facts become the agent's facts; staff are refused and another tenant sees 404", async () => {
+  const x = await fixture();
+  try {
+    const s = (await x.f.req("POST", x.imp, {})).body.data;
+    const sessionId = s.session.id as string;
+    const packId = s.session.mainPack as string;
+    const packs = (await x.f.req("GET", "/packs")).body.data;
+    const fieldKey = packs.find((p: any) => p.id === packId).facts[0].key as string;
+    await x.q(
+      "insert into app.setup_item(org_id,session_id,kind,key,payload,source) values($1,$2,'fact',$3,$4,'import')",
+      [
+        x.org,
+        sessionId,
+        fieldKey,
+        JSON.stringify({ packId, fieldKey, title: "Dari dokumen", value: "Dari senarai harga", language: "mixed" }),
+      ],
+    );
+    await x.q("update app.setup_session set revision=revision+1 where id=$1", [sessionId]);
+    const v = await x.view(x.imp);
+    // Staff: refused on read, start and apply.
+    const staff = (method: string, p: string, body?: unknown) =>
+      x.f.api.request(x.f.h.staff, x.org, method, "/api/v1" + p, body);
+    for (const r of [
+      await staff("GET", x.imp),
+      await staff("POST", x.imp, {}),
+      await staff("POST", `${x.imp}/apply`, { expectedRevision: v.session.revision, replace: [] }),
+    ])
+      assert.equal(r.status, 403);
+    // Another tenant cannot see this agent's import.
+    const other = await x.f.api.request(x.f.h.bob, x.f.h.orgB.id, "GET", "/api/v1" + x.imp);
+    assert.equal(other.status, 404);
+    const r = await x.f.req("POST", `${x.imp}/apply`, {
+      expectedRevision: v.session.revision,
+      replace: [],
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.data.applied, 1);
+    const facts = (
+      await x.q(
+        "select pack_id,field_key,value from app.knowledge_fact where org_id=$1 and agent_id=$2 and field_key=$3",
+        [x.org, x.agentId, fieldKey],
+      )
+    ).rows;
+    assert.equal(facts.length, 1);
+    assert.equal(facts[0].pack_id, packId);
+  } finally {
+    await x.f.close();
+  }
+});

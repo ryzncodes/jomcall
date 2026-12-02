@@ -47,7 +47,10 @@ export function Knowledge() {
     agentId + "|import|" + added + "|" + importing,
   );
   const readerOn = imp.data?.reader === "ready";
-  const waiting = !!imp.data?.session;
+  // An import opened and left with nothing added is not "waiting".
+  const waiting =
+    !!imp.data?.session &&
+    (imp.data.uploads.length > 0 || imp.data.items.length > 0);
   const chips: { id: Filter; label: string }[] = [
     { id: "all", label: w("All", "Semua") },
     { id: "facts", label: w("Facts", "Fakta") },
