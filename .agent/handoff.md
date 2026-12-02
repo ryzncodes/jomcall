@@ -1,6 +1,6 @@
 # Handoff
 
-## 2026-12-03: callback workflows, phase 1 (branch `claude/outbound-callbacks`, pull request not yet open, not merged; based on #110)
+## 2026-12-03: callback workflows, phase 1 (branch `claude/outbound-callbacks`, pull request #114, not merged; based on #110)
 
 Design: `docs/superpowers/specs/2026-12-03-outbound-design.md` section 7 (owner answers Q1-Q6 in section 6, builder calls marked B). One migration: `20261203160100_callback_workflows.sql` (after #110's `20261203160000`).
 
