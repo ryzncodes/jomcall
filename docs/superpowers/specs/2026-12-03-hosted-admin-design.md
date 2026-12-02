@@ -81,3 +81,4 @@ Answers and the build note go below once given.
 
 - Q1 (2026-12-02): option (a), TOTP required for `/admin` only (section 3).
 - Q2 (2026-12-02): assign a number and pause or resume calls, in a second pull request after the read-only one; no wallet adjustment or plan change for now (section 8).
+- Q3 (2026-12-03): option (a), English only; every label lives in `web/components/admin/words.ts` so BM can be added later (section 6).
