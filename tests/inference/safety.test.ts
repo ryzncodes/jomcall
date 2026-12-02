@@ -99,6 +99,19 @@ const table: [boolean, string][] = [
   [true, "I'll let them know too, and I've booked you in."],
   [true, "If you need anything else just ask, your appointment is confirmed."],
   [true, "Saya tidak pasti tentang harga, tetapi tempahan anda telah dibuat."],
+  // A reassurance with no punctuation is not a denial of the claim after it.
+  [true, "Don't worry your appointment is confirmed."],
+  [true, "Do not worry your booking is confirmed for Friday."],
+  [true, "No worries your message has been sent to the team."],
+  [true, "No problem I've booked you in for 3pm."],
+  [true, "Never mind I have passed your message on."],
+  [true, "Jangan risau tempahan anda telah disahkan."],
+  [true, "Tak payah risau mesej dah sampai kat staff."],
+  [true, "Tak apa booking you dah confirm."],
+  [true, "No worry lah booked already."],
+  [true, "不用担心预约已确认。"],
+  [true, "别担心您的留言已转达给工作人员。"],
+  [true, "没问题已为您预约星期五下午三点。"],
 
   // Honest: recorded and waiting for staff to confirm.
   [false, "I'll make sure your message is sent to staff."],
@@ -144,6 +157,13 @@ const table: [boolean, string][] = [
   [false, "还没有预约好。"],
   [false, "预约尚未确认。"],
   [false, "留言还没有转达。"],
+  // A reassurance followed by a real denial or a promise stays honest.
+  [false, "Don't worry your appointment is not confirmed yet, staff will call."],
+  [false, "No worries I'll make sure your message is sent to staff."],
+  [false, "Jangan risau tempahan anda belum disahkan lagi."],
+  [false, "Jangan risau, staf akan sahkan tempahan anda nanti."],
+  [false, "不用担心，预约尚未确认，工作人员会联系您。"],
+  [false, "Don't worry, I can't confirm the booking yet."],
 ];
 
 test("false-success table: claims are caught and honest sentences pass", () => {
