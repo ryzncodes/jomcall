@@ -61,7 +61,7 @@ Mobile first (390 px), the same shell and tokens as the app. Tabs: Overview, Wor
 Two pull requests, so the first migration is read only:
 
 - **H1, read only:** operator table and CLI, `require_operator`, platform audit, Overview, Workspaces (list and detail), Numbers (list and open requests), Signals, Usage, Audit. Migration `20261203140000_platform_admin.sql`.
-- **H2, writes (scope set by Q2):** assign a number, pause and resume calls. Migration `20261203140100_platform_admin_writes.sql`.
+- **H2, writes (owner, Q2, 2026-12-02):** assign a bought number to a workspace, pause and resume a workspace's calls. Wallet adjustment and setting a plan are left out for now (they stay `billing:admin` and owner SQL). Migration `20261203140100_platform_admin_writes.sql`.
 
 ## 9. Risks
 
@@ -80,3 +80,4 @@ Two pull requests, so the first migration is read only:
 Answers and the build note go below once given.
 
 - Q1 (2026-12-02): option (a), TOTP required for `/admin` only (section 3).
+- Q2 (2026-12-02): assign a number and pause or resume calls, in a second pull request after the read-only one; no wallet adjustment or plan change for now (section 8).
