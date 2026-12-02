@@ -1,6 +1,6 @@
-# Outbound follow-up for real workspaces: design (draft, awaiting the owner)
+# Outbound follow-up for real workspaces: design
 
-Date: 2026-12-03. Status: **owner's answers recorded 2026-12-03 (section 6); phase 1 built (section 7).** Backlog group F, item 4. Branch `claude/follow-ups-outbound-ba97ba` (design only; items 1 to 3 ship in their own pull request).
+Date: 2026-12-03. Status: **owner's answers recorded 2026-12-03 (section 6); phase 1 built (section 7).** Backlog group F, item 4. Design written on branch `claude/follow-ups-outbound-ba97ba` (pull request #110, items 1 to 3); phase 1 built on branch `claude/outbound-callbacks`. Section 1 describes the state before phase 1.
 
 ## 1. Where it stands
 
@@ -72,4 +72,5 @@ Calls marked **B** are the builder's; the owner can change them.
 - **Stopping.** Before every step the run checks again and stops with a reason when: the source item is no longer open (`ITEM_CLOSED`, open-item trigger); a later call from the same caller was answered (`REACHED`, missed-call trigger); the customer wrote in on WhatsApp after the run started (`CUSTOMER_REPLIED`). A run also stops when its steps are done, when its workflow is switched off (runs not yet finished stop with `WORKFLOW_OFF`), or when the contact is marked do-not-contact or deleted (deletion removes the run).
 - **Screens** (owner Q6). "Callbacks" / "Panggilan balik" at `/app/outbound` in local and hosted apps: the list of workflows; one workflow's editor (name, trigger, hours, steps, Publish, on/off); its recent runs with each step's outcome. With no connected WhatsApp number the template step is shown as unavailable and cannot be added. Staff see the list and runs, read only.
 - **PDPA.** Runs and steps belong to the contact: the contact export lists them, and deleting the contact deletes them.
+- **Screen details (B).** Waits are picked from 15 minutes, 30 minutes, 1, 2 and 4 hours, 1 and 2 days (the server takes any 5 to 2880). A new workflow starts from a small draft (missed call: wait 15 minutes, then a task; open item: 4 hours, then a task) so the editor never opens empty. A template not yet approved is listed but cannot be picked. The screen shows the latest 30 runs; a run's contact name shows, never the caller's number.
 - **Not built:** AI or software-placed calls, manual enrolment, conditions, template variables, a review queue (no step is ever resent, so nothing waits for review).

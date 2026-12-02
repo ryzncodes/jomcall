@@ -3262,3 +3262,51 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* Callbacks (callback workflows): reuses the follow-up page's panels. */
+.callbacks-note {
+  margin: 0;
+  padding: 12px 16px;
+  font-size: 14px;
+}
+.callbacks-steps-title {
+  margin: 8px 0 0;
+  font-size: 15px;
+}
+.callbacks-steps,
+.callbacks-run-list,
+.callbacks-run-steps {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.callbacks-step,
+.callbacks-run-list > li {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--line);
+}
+.callbacks-run-list > li {
+  font-size: 13px;
+}
+.callbacks-run-list p {
+  margin: 0;
+}
+.callbacks-run-steps {
+  gap: 2px;
+  font-size: 13px;
+  color: var(--secondary);
+}
+.callbacks-step .core-actions,
+.callbacks-run-list .core-actions {
+  gap: 8px;
+}
+.callbacks-runs {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}

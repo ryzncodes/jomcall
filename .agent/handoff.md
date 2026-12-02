@@ -1,5 +1,21 @@
 # Handoff
 
+## 2026-12-03: callback workflows, phase 1 (branch `claude/outbound-callbacks`, pull request not yet open, not merged; based on #110)
+
+Design: `docs/superpowers/specs/2026-12-03-outbound-design.md` section 7 (owner answers Q1-Q6 in section 6, builder calls marked B). One migration: `20261203130100_callback_workflows.sql` (after #110's `20261203130000`).
+
+**What changed**
+- Workflows (`app.workflow`, `app.workflow_revision`, `app.workflow_run`, `app.workflow_step`): trigger missed call or open follow-up after N hours; steps wait, approved WhatsApp template with no variables, task for staff (at most 6). Owners and admins create, save, publish and switch on or off; every member reads. Web commands `workflows`, `workflow`, `createWorkflow`, `saveWorkflow`, `publishWorkflow`, `enableWorkflow`.
+- The engine runs `app_private.workflow_tick` every minute (`runWorkflows` in `engine/src/engine.ts`): enrols events from the last 24 hours after switch-on, one run per event, not again for the same caller within 7 days; advances due runs. Template steps only 09:00-21:00 KL, only with recorded WhatsApp consent, a connected number, a plan with the WhatsApp agent and, with no open window, `channel_admission`; a failed check skips the step with its reason. The message is queued for the existing WhatsApp worker and billed as `whatsapp_conversation`. Tasks become follow-ups with source `workflow` (email to owners and admins as for agent items, no caller data).
+- Screen "Callbacks" / "Panggilan balik" at `/app/outbound` in local and hosted apps (`web/components/core/callbacks.tsx`, words in `web/lib/core/workflow-rules.ts`).
+- PDPA export carries `workflowRuns`; deleting the contact deletes its runs.
+
+**Verified** (local database and fakes only): see the pull request body for the check results and browser check.
+
+**Not verified:** nothing against Meta; no real template has been sent by a workflow; nothing on hosted staging.
+
+**Next:** owner reads section 7; deploy order after #110: migration, engine rebuild, then merge. On staging (production) switching a workflow on sends real WhatsApp templates to customers with recorded consent.
+
 ## 2026-12-03: follow-up extras (branch `claude/follow-ups-outbound-ba97ba`, pull request #110, not merged)
 
 Design: `docs/superpowers/specs/2026-12-03-follow-up-extras-design.md` (decisions E1-E6 are the builder's calls, for the owner to read). One migration: `20261203130000_follow_up_extras.sql`. Outbound design (item 4, owner's answers recorded, nothing built yet): `docs/superpowers/specs/2026-12-03-outbound-design.md`.

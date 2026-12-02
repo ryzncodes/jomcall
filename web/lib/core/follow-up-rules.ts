@@ -174,12 +174,13 @@ export const CALENDAR_GONE: Pair = [
 // count reads again without waiting for the next focus.
 export const FOLLOW_UPS_CHANGED = "jomcall:follow-ups-changed";
 // Which of the two follow-up entries the sidebar hides. Real workspaces
-// (local and hosted) show the queue, "To follow up", and hide the older
-// outbound "Follow-up", which is not built for them and whose name would sit
-// beside the queue's. The mock preview holds no real calls or chats, so it
-// keeps its outbound screen and hides the queue.
+// (local and hosted) show both the queue, "To follow up", and the outbound
+// entry, which there opens the callback workflows and is named "Callbacks"
+// so it does not sit beside the queue under a similar name. The mock preview
+// holds no real calls or chats, so it keeps its outbound screen and hides
+// the queue.
 export function followUpNavHidden(mode: "local" | "mock"): ("follow-ups" | "outbound")[] {
-  return mode === "local" ? ["outbound"] : ["follow-ups"];
+  return mode === "local" ? [] : ["follow-ups"];
 }
 
 // How often the sidebar reads the open count again while the page is visible.

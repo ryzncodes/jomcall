@@ -158,7 +158,14 @@ export function WorkspaceChrome({
     {
       key: "outbound",
       href: "/app/outbound",
-      label: t.remaining.outbound,
+      // Real workspaces open the callback workflows here; the mock preview
+      // keeps its sample outbound screen and name.
+      label:
+        mode === "local"
+          ? locale === "ms"
+            ? "Panggilan balik"
+            : "Callbacks"
+          : t.remaining.outbound,
       Icon: GitBranch,
     },
     {
