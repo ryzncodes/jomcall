@@ -1186,7 +1186,7 @@ Verified: typecheck, guards 69/69, `db:verify-migrations` (63 RLS tables), three
 
 ## 2026-12-03: "What it knows" as one list, adding from a document (backlog A item 1)
 
-Branch `feat/what-it-knows`, pull request open, not merged. Migration `20261203100200_setup_import_kind.sql` (applied to the shared local database only; hosted needs the owner's yes, and it goes on before the web deploys).
+Branch `feat/what-it-knows`, pull request open, not merged. Migration `20261203150000_setup_import_kind.sql` (applied to the shared local database only; hosted needs the owner's yes, and it goes on before the web deploys).
 
 - `#knowledge` is one searchable view grouped by type: search box, chips (All, Facts, Prices, Rules, Notes), one Add menu (a fact, a rule, prices as rows, and "From a photo, PDF or pasted text" only while `JOMCALL_SETUP_READER=anthropic`). Notes (old knowledge items) are editable, not addable.
 - Adding from a document runs the setup reader's bring and review stages on an import session (`setup_session.kind='import'`, routes `/agents/:id/import…`, `startImport`), apart from guided setup's session. Apply never merges packs; first-run and setup's finish page count setup sessions only. Limits and 7-day file deletion unchanged and shared.
