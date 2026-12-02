@@ -660,6 +660,19 @@ Order: the migration goes on the database before the pull request is merged (Ver
 
 Losing the phone: remove the factor in the Supabase dashboard (Authentication, Users, the user, MFA factors), then set up again on `/admin`. To take someone's access away at once, run `admin:operator -- remove`; removing them from `JOMCALL_OPERATOR_ALLOW` needs a redeploy.
 
+## Step 23. Hosted admin write actions (assign a number, pause calls), [OWNER], applies a migration
+
+Needs step 22 done first (its migration and pull request). Owner decision 2026-12-02 (design Q2): an operator can assign a bought number to a workspace and pause or resume a workspace's calls from the workspace's page on `/admin`. No wallet adjustment and no plan change.
+
+- **Assign a number** follows the same rules as `npm run phone:assign` (step 11): the plan must cover one more number, a number active on another workspace is refused, the number goes on the main branch and the published agent, and a switched-off row of the same number comes back on. It answers an open number request, so the engine emails the owners. The number must already be bought (phone-provision command) and on the LiveKit trunk; `/admin` does not call Twilio or LiveKit. `phone:assign` keeps working; a test runs both and expects the same rows.
+- **Pause calls** sets `organization.calls_suspended_at`; the phone line then refuses every call to that workspace with `CALLS_SUSPENDED` (the caller is not answered). A reason is required and kept in the operations audit only. Resume clears it.
+- Both write a row to the operations audit (`admin.number.assigned`, `admin.calls.paused`, `admin.calls.resumed`) and to the workspace's own audit log (`phone_number.assigned_by_operator` with operator "JomCall operations", `calls.paused_by_operator`, `calls.resumed_by_operator`), which its owners see in Settings.
+
+Order: the migration goes on the database before the pull request is merged. No server rebuild.
+
+1. **[OWNER]** `npm run hosted:migrate -- --target staging --env-file ~/secure/release-staging.env` (adds `20261203140100_platform_admin_writes.sql`: two functions and column grants for `jomcall_platform`; nothing existing changes).
+2. **[OWNER]** Merge the pull request (Vercel deploys).
+
 ## Step A6. Gap ask retention and the catalogue score floor, [OWNER], applies a migration; then the agent is rebuilt
 
 Migration `20261203100000_knowledge_retention.sql` (additive: two tables, three functions; `app_private.knowledge_lookup` is replaced with the same results at the default floor 0.3).

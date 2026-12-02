@@ -427,6 +427,7 @@ function WorkspaceDetail({ id, back }: { id: string; back: () => void }) {
               <Fact k={w.workspaces.members}>{t.members}</Fact>
               <Fact k={w.workspaces.created}>{klDate(t.createdAt)}</Fact>
             </dl>
+            <Actions t={t} done={s.reload} />
             <h3>{w.workspaces.refusals}</h3>
             {Object.keys(t.refusals7d).length === 0 ? (
               <p className="padm-muted">{w.workspaces.noRefusals}</p>
@@ -457,6 +458,111 @@ function WorkspaceDetail({ id, back }: { id: string; back: () => void }) {
         )}
       </Loaded>
     </>
+  );
+}
+
+// Write actions (owner, Q2): assign a bought number, pause or resume calls.
+// Each asks once more before it runs, and each is audited by the database.
+type AssignResult =
+  | { outcome: "assigned" | "reactivated" | "unchanged"; numberId: string }
+  | { outcome: "refused"; code: string; plan?: string; phoneNumbers?: number; activeNumbers?: number };
+function Actions({ t, done }: { t: TenantDetail; done: () => void }) {
+  const a = w.actionsForm;
+  const [e164, setE164] = useState("");
+  const [label, setLabel] = useState("");
+  const [reason, setReason] = useState("");
+  const [confirm, setConfirm] = useState<"assign" | "pause" | "resume" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const paused = Boolean(t.callsPausedAt);
+  const number = e164.replace(/[\s-]/g, "");
+  const validNumber = /^\+[1-9][0-9]{6,14}$/.test(number);
+  const run = async (kind: "assign" | "pause" | "resume") => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      if (kind === "assign") {
+        const r = await call<AssignResult>(`/tenants/${t.id}/number`, { body: { e164: number, label } });
+        if (r.outcome === "refused") setMessage(a.refused[r.code] ?? a.failed);
+        else {
+          setMessage(a.assigned[r.outcome]);
+          setE164("");
+          setLabel("");
+          done();
+        }
+      } else {
+        await call(`/tenants/${t.id}/calls`, { body: kind === "pause" ? { paused: true, reason } : { paused: false } });
+        setMessage(kind === "pause" ? a.pausedDone : a.resumedDone);
+        setReason("");
+        done();
+      }
+    } catch (e) {
+      setMessage((e as AdminError).status === 422 ? a.invalid : a.failed);
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+    }
+  };
+  const ask = (kind: "assign" | "pause" | "resume", text: string) =>
+    confirm === kind && (
+      <div className="padm-confirm" role="group" aria-label={text}>
+        <p>{text}</p>
+        <button className="button button-dark" onClick={() => run(kind)} disabled={busy}>
+          {a.yes}
+        </button>{" "}
+        <button className="button" onClick={() => setConfirm(null)} disabled={busy}>
+          {a.no}
+        </button>
+      </div>
+    );
+  return (
+    <section className="padm-actions" aria-label={a.title}>
+      <h3>{a.title}</h3>
+      {message && (
+        <p className="padm-notice" role="status">
+          {message}
+        </p>
+      )}
+      <h4>{a.assignTitle}</h4>
+      <p className="padm-muted">{a.assignBody}</p>
+      <label className="padm-field">
+        <span>{a.number}</span>
+        <input inputMode="tel" autoComplete="off" value={e164} onChange={(e) => setE164(e.target.value)} placeholder="+604…" maxLength={20} />
+      </label>
+      <label className="padm-field">
+        <span>{a.label}</span>
+        <input value={label} onChange={(e) => setLabel(e.target.value)} maxLength={80} />
+      </label>
+      {confirm !== "assign" && (
+        <button className="button" disabled={!validNumber || busy} onClick={() => setConfirm("assign")}>
+          {a.assign}
+        </button>
+      )}
+      {ask("assign", a.assignConfirm(number, t.name))}
+      <h4>{paused ? a.resumeTitle : a.pauseTitle}</h4>
+      <p className="padm-muted">{paused ? a.resumeBody : a.pauseBody}</p>
+      {paused ? (
+        confirm !== "resume" && (
+          <button className="button" disabled={busy} onClick={() => setConfirm("resume")}>
+            {a.resume}
+          </button>
+        )
+      ) : (
+        <>
+          <label className="padm-field">
+            <span>{a.reason}</span>
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
+          </label>
+          {confirm !== "pause" && (
+            <button className="button" disabled={reason.trim().length < 2 || busy} onClick={() => setConfirm("pause")}>
+              {a.pause}
+            </button>
+          )}
+        </>
+      )}
+      {ask("pause", a.pauseConfirm(t.name))}
+      {ask("resume", a.resumeConfirm(t.name))}
+    </section>
   );
 }
 
