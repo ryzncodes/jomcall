@@ -3217,3 +3217,40 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Compare two agent versions (More, Past versions). */
+.agent-compare {
+  display: grid;
+  gap: 12px;
+}
+.agent-compare-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.agent-compare-pick label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.agent-compare-setting {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+}
+.agent-compare-setting dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+}
+.agent-compare-setting dt {
+  color: var(--muted, inherit);
+}
+.agent-compare-setting dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

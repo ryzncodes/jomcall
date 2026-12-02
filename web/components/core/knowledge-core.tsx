@@ -1,6 +1,7 @@
 "use client";
 // Knowledge core editor (local app only): packs, pack fact fields, free facts,
 // rules and catalogue rows. Mock preview does not use it.
+import { LiveSaved } from "./agent/live";
 import { Picker } from "@/components/picker";
 import { useState } from "react";
 import type { Input } from "../../../packages/contracts/src/core";
@@ -128,7 +129,8 @@ export function KnowledgeCoreEditor({
   if (!data || !packs.data) return <p role="status">{w("Loading knowledge…", "Memuatkan pengetahuan…")}</p>;
   return (
     <div className="builder-fields knowledge-core">
-      <Notice {...a} />
+      <Notice error={a.error} />
+      <LiveSaved saved={a.saved && !a.error} />
 
       {show("packs") && (
       <section aria-labelledby="kc-packs">

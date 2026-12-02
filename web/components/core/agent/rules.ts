@@ -479,6 +479,18 @@ export const SETTING_FIELDS: Record<keyof AgentSettings, Words> = {
   instructions: { en: "Instructions", ms: "Arahan" },
 };
 
+// A setting's value as text for the compare view: lists joined, switches
+// as On or Off.
+export function settingText(
+  value: unknown,
+  w: (en: string, ms: string) => string,
+): string {
+  if (typeof value === "boolean") return value ? w("On", "Hidup") : w("Off", "Mati");
+  if (Array.isArray(value)) return value.map(String).join(", ");
+  if (value === null || value === undefined) return "";
+  return String(value);
+}
+
 const KIND_WORDS: Record<
   Exclude<AgentChange["kind"], "setting" | "hours" | "pack">,
   { one: Words; many: Words }
