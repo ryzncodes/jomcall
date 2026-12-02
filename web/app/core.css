@@ -2970,6 +2970,41 @@
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
+.follow-up-add-bar {
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.follow-up-add {
+  margin-bottom: 16px;
+  padding: 16px;
+  border-top: 0;
+}
+.follow-up-add textarea {
+  width: 100%;
+}
+.notification-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.notification-switch input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.notification-switch span {
+  display: grid;
+  gap: 2px;
+}
+.notification-switch small {
+  color: var(--secondary);
+  font-size: 13px;
+}
 .follow-up-toast {
   position: fixed;
   z-index: 90;

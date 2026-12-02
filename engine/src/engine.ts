@@ -10,6 +10,7 @@ import { createMailSender, type MailSender } from "./mail.ts";
 import { decryptInvitationToken } from "../../packages/domain/src/invitation-crypto.ts";
 import { billingNoticeMail, parseBillingNotice } from "./billing-notice.ts";
 import { followUpAlertMail, parseFollowUpAlert } from "./follow-up-alert.ts";
+import { memberDigestMail, parseMemberDigest } from "./member-digest.ts";
 import { failureCode, invitationText } from "./work-text.ts";
 import {
   bytesCeilingMail,
@@ -31,6 +32,7 @@ const payload = z
       "invitation.deliver",
       "billing.refusal_notice",
       "follow_up.alert",
+      "member.digest",
     ]),
   })
   .strict();
@@ -156,6 +158,19 @@ async function phoneRequestNotices(pool: pg.Pool) {
 async function phoneRequestSent(pool: pg.Pool, id: string) {
   await pool.query("select app_private.phone_request_sent($1)", [id]);
 }
+// Scheduled follow-up email (follow-up extras design, E6): every five
+// minutes the database queues what is due by its own clock in Kuala Lumpur
+// time (overdue reminders, the morning summary, the weekly report); a
+// second call queues nothing new. Sent through the outbox like the alerts.
+export type ScheduledMailOptions = {
+  firstAfterMs?: number;
+  everyMs?: number;
+  now?: () => number;
+  queue?: (pool: pg.Pool, namespace: string) => Promise<void>;
+};
+async function queueScheduledMail(pool: pg.Pool, namespace: string) {
+  await pool.query("select app_private.queue_scheduled_mail($1)", [namespace]);
+}
 async function queuePlanNotices(pool: pg.Pool, namespace: string) {
   await pool.query("select app_private.queue_plan_notices($1)", [namespace]);
 }
@@ -178,12 +193,15 @@ export class Engine {
   private bytesDueAt: number;
   private requests: Required<PhoneRequestOptions>;
   private requestsDueAt: number;
+  private scheduled: Required<ScheduledMailOptions>;
+  private scheduledDueAt: number;
   private constructor(
     readonly namespace: string,
     plans: PlanChargeOptions = {},
     ceiling: ReadCeilingOptions = {},
     mail?: MailSender,
     requests: PhoneRequestOptions = {},
+    scheduled: ScheduledMailOptions = {},
   ) {
     validNamespace(namespace);
     this.plans = {
@@ -222,6 +240,14 @@ export class Engine {
       ...requests,
     };
     this.requestsDueAt = this.requests.now() + this.requests.firstAfterMs;
+    this.scheduled = {
+      firstAfterMs: 60_000,
+      everyMs: 300_000,
+      now: Date.now,
+      queue: queueScheduledMail,
+      ...scheduled,
+    };
+    this.scheduledDueAt = this.scheduled.now() + this.scheduled.firstAfterMs;
     // Local mode: Mailpit on loopback. Hosted mode: SMTP with TLS, or
     // Cloudflare Email Service when JOMCALL_MAIL_PROVIDER=cloudflare.
     this.mail = mail ?? createMailSender();
@@ -245,6 +271,7 @@ export class Engine {
       readCeiling?: ReadCeilingOptions;
       mail?: MailSender;
       phoneRequests?: PhoneRequestOptions;
+      scheduledMail?: ScheduledMailOptions;
     } = {},
   ) {
     const e = new Engine(
@@ -253,6 +280,7 @@ export class Engine {
       options.readCeiling,
       options.mail,
       options.phoneRequests,
+      options.scheduledMail,
     );
     try {
       await e.boss.start();
@@ -450,12 +478,24 @@ export class Engine {
       } else if (r.lastTry) console.error("PHONE_REQUEST_READY_UNSENT", `id=${r.id}`);
     }
   }
+  // Never throws: a failure is logged and tried again at the next interval.
+  private async queueScheduled() {
+    const now = this.scheduled.now();
+    if (now < this.scheduledDueAt) return;
+    this.scheduledDueAt = now + this.scheduled.everyMs;
+    try {
+      await this.scheduled.queue(this.pool, this.namespace);
+    } catch {
+      console.error("SCHEDULED_MAIL_RUN_FAILED");
+    }
+  }
   async tick(failAt?: "after-enqueue" | "before-commit") {
     if (failAt && process.env.NODE_ENV !== "test") throw Error("TEST_ONLY");
     await this.chargeDuePlans();
     await this.noticeReadCeiling();
     await this.noticeBytesCeiling();
     await this.noticePhoneRequests();
+    await this.queueScheduled();
     await this.pool.query("select app_private.maintain_jobs($1)", [
       this.namespace,
     ]);
@@ -545,6 +585,28 @@ export class Engine {
                 [parsed.outboxId, this.namespace],
               );
             }
+          } else if (parsed.kind === "member.digest") {
+            // Morning summary or weekly report; figures only.
+            const p = (
+              await this.pool.query(
+                "select app_private.member_digest_payload($1,$2) as value",
+                [parsed.outboxId, this.namespace],
+              )
+            ).rows[0].value;
+            if (p) {
+              const d = parseMemberDigest(p);
+              const mail = memberDigestMail(d, this.mail.inviteBase);
+              await this.mail.send({
+                to: d.email,
+                subject: mail.subject,
+                text: mail.text,
+                operationId: d.operationId,
+              });
+              await this.pool.query(
+                "select app_private.ack_member_digest($1,$2,false)",
+                [parsed.outboxId, this.namespace],
+              );
+            }
           } else {
             const p = (
               await this.pool.query(
@@ -592,6 +654,11 @@ export class Engine {
           if (parsed?.kind === "follow_up.alert" && job.retryCount >= 4)
             await this.pool.query(
               "select app_private.ack_follow_up_alert($1,$2,true)",
+              [parsed.outboxId, this.namespace],
+            );
+          if (parsed?.kind === "member.digest" && job.retryCount >= 4)
+            await this.pool.query(
+              "select app_private.ack_member_digest($1,$2,true)",
               [parsed.outboxId, this.namespace],
             );
           if (parsed?.kind === "invitation.deliver" && job.retryCount >= 4)

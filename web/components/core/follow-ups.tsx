@@ -48,7 +48,8 @@ const VIEWS: { id: View; label: [string, string] }[] = [
 export function LocalFollowUps() {
   const w = useWords(),
     say = usePair(),
-    { client, workspace, session } = useCore();
+    { client, workspace, session } = useCore(),
+    { href } = useExperience();
   const manager = workspace.role !== "staff";
   const linked = useSearchParams().get("item");
   const [view, setView] = useState<View>("open");
@@ -69,6 +70,7 @@ export function LocalFollowUps() {
   const [linkError, setLinkError] = useState<unknown>();
   // Items replaced by a command's answer until the next read shows them.
   const [patched, setPatched] = useState<Record<string, FollowUp>>({});
+  const [adding, setAdding] = useState(false);
 
   const extra = more?.view === view ? more : undefined;
   const items = dedupe([...(first.data?.items ?? []), ...(extra?.items ?? [])])
@@ -153,6 +155,33 @@ export function LocalFollowUps() {
           "Mesej, permintaan tempahan dan permintaan untuk kakitangan daripada panggilan dan sembang ejen anda.",
         )}
       />
+      <div className="core-actions follow-up-add-bar">
+        <button
+          type="button"
+          className="button button-small button-dark"
+          aria-expanded={adding}
+          onClick={() => setAdding((v) => !v)}
+        >
+          {w("Add follow-up", "Tambah susulan")}
+        </button>
+        <a className="follow-up-link" href={href("/app/settings#notifications")}>
+          {w("Email notifications", "Pemberitahuan e-mel")}
+        </a>
+      </div>
+      {adding && (
+        <AddForm
+          manager={manager}
+          me={session.userId}
+          members={memberList}
+          onCancel={() => setAdding(false)}
+          onDone={(made) => {
+            setAdding(false);
+            setPatched((p) => ({ ...p, [made.id]: made }));
+            setHighlight(made.id);
+            void reloadAll();
+          }}
+        />
+      )}
       <div className="builder-tabs follow-up-tabs" role="group" aria-label={w("Show", "Tunjuk")}>
         {VIEWS.map((v) => (
           <button
@@ -306,6 +335,14 @@ function ItemCard({
   const start = bookingStart(f);
   const created = klDate(new Date(f.created_at)) === klDate(now) ? when(f.created_at, false) : when(f.created_at);
   const due = f.due_at && f.state === "open" ? dueWords(f.due_at, now, w, when) : null;
+  const author =
+    f.source === "manual"
+      ? f.created_by?.userId === me
+        ? w("Added by you", "Ditambah oleh anda")
+        : f.created_by
+          ? w(`Added by ${f.created_by.name}`, `Ditambah oleh ${f.created_by.name}`)
+          : say(SOURCE_WORDS.manual)
+      : null;
   const source =
     f.source === "call" && f.call_id
       ? { href: `/app/calls?call=${f.call_id}`, label: w("View call", "Lihat panggilan") }
@@ -322,7 +359,7 @@ function ItemCard({
     >
       <p className="follow-up-meta">
         <strong>{say(KIND_WORDS[f.kind])}</strong>
-        <span>{say(SOURCE_WORDS[f.source])}</span>
+        <span>{author ?? say(SOURCE_WORDS[f.source])}</span>
         <span>{created}</span>
         {due && <span data-overdue={due.overdue || undefined}>{due.text}</span>}
         {f.state !== "open" && (
@@ -332,11 +369,11 @@ function ItemCard({
           </span>
         )}
       </p>
-      <p className="follow-up-contact">
+      {(f.source !== "manual" || f.contact) && <p className="follow-up-contact">
         <span dir="auto">{f.contact?.name?.trim() || w("Unknown caller", "Pemanggil tidak dikenali")}</span>
         {f.contact?.phone && <span>{localNumber(f.contact.phone)}</span>}
-        {/* A call item gets a tel: link; a WhatsApp item opens its chat. */}
-        {f.source === "call" && f.contact?.phone && (
+        {/* A call or manual item gets a tel: link; a WhatsApp item opens its chat. */}
+        {f.source !== "whatsapp" && f.contact?.phone && (
           <a className="follow-up-link" href={`tel:${f.contact.phone}`}>
             {w("Call", "Telefon")}
           </a>
@@ -346,7 +383,7 @@ function ItemCard({
             {source.label}
           </a>
         )}
-      </p>
+      </p>}
       {(text || start) && (
         <p className="follow-up-text" dir="auto">
           {f.kind === "message" && text
@@ -522,6 +559,120 @@ function AssignForm({
       <div className="core-actions">
         <button className="button button-small button-dark" disabled={saving || !members.list}>
           {w("Save", "Simpan")}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// Add a follow-up by hand (follow-up extras design, E1). Owners and admins
+// may give it to any active member; staff to themselves or nobody (the
+// server checks the same rule).
+function AddForm({
+  manager,
+  me,
+  members,
+  onCancel,
+  onDone,
+}: {
+  manager: boolean;
+  me: string;
+  members: MemberList;
+  onCancel: () => void;
+  onDone: (f: FollowUp) => void;
+}) {
+  const w = useWords(),
+    { client } = useCore(),
+    { locale } = useExperience();
+  const [text, setText] = useState("");
+  const [assignee, setAssignee] = useState(manager ? "" : me);
+  const [due, setDue] = useState<Exclude<DueKind, "keep">>("none");
+  const [at, setAt] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
+  const active = (members.list ?? []).filter((m) => m.active);
+  const options = manager
+    ? [{ value: "", label: w("Nobody", "Tiada sesiapa") }, ...active.map((m) => ({ value: m.user_id, label: m.email }))]
+    : [
+        { value: me, label: w("Me", "Saya") },
+        { value: "", label: w("Nobody", "Tiada sesiapa") },
+      ];
+  const dueOptions: { value: Exclude<DueKind, "keep">; label: string }[] = [
+    { value: "none", label: w("No due time", "Tiada tarikh akhir") },
+    { value: "today", label: w("Today", "Hari ini") },
+    { value: "tomorrow", label: w("Tomorrow", "Esok") },
+    { value: "at", label: w("Date and time", "Tarikh dan masa") },
+  ];
+  return (
+    <form
+      className="core-panel follow-up-assign follow-up-add"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (saving) return;
+        const clean = text.trim();
+        if (!clean) {
+          setError(w("Write what needs doing.", "Tulis apa yang perlu dibuat."));
+          return;
+        }
+        if (due === "at" && !dueFromInput(at)) {
+          setError(w("Choose a date and time.", "Pilih tarikh dan masa."));
+          return;
+        }
+        const dueAt = due === "none" ? null : due === "at" ? dueFromInput(at)! : dueChoice(due, new Date());
+        setSaving(true);
+        setError(undefined);
+        try {
+          const made = await client.execute("createFollowUp", {
+            text: clean,
+            contactId: null,
+            dueAt,
+            assigneeUserId: assignee || null,
+          });
+          window.dispatchEvent(new Event(FOLLOW_UPS_CHANGED));
+          onDone(made);
+        } catch (err) {
+          setError(errorText(err, locale === "ms"));
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      <Field label={w("What needs doing", "Apa yang perlu dibuat")}>
+        <textarea
+          rows={3}
+          maxLength={500}
+          required
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={w("Call back about the quote", "Telefon semula tentang sebut harga")}
+        />
+      </Field>
+      {manager && !members.list ? (
+        <Loading error={members.error} />
+      ) : (
+        <Field label={w("Assign to (email)", "Serahkan kepada (e-mel)")}>
+          <Picker value={assignee} onChange={setAssignee} options={options} />
+        </Field>
+      )}
+      <Field label={w("Due · Kuala Lumpur time", "Tarikh akhir · waktu Kuala Lumpur")}>
+        <Picker value={due} onChange={setDue} options={dueOptions} />
+      </Field>
+      {due === "at" && (
+        <Field label={w("Date and time", "Tarikh dan masa")}>
+          <input type="datetime-local" step="900" required value={at} onChange={(e) => setAt(e.target.value)} />
+        </Field>
+      )}
+      {error && (
+        <p className="storage-warning" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="core-actions">
+        <button className="button button-small button-dark" disabled={saving}>
+          {w("Add", "Tambah")}
+        </button>
+        <button type="button" className="button button-small secondary-button" onClick={onCancel}>
+          {w("Cancel", "Batal")}
         </button>
       </div>
     </form>

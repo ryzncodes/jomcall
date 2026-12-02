@@ -8,24 +8,26 @@ import { noticeDay } from "./billing-notice.ts";
 const alert = z.object({
   operationId: z.string().min(1),
   email: z.string().min(1),
-  reason: z.enum(["new", "assigned"]),
-  kind: z.enum(["booking", "message", "handoff"]),
-  source: z.enum(["call", "whatsapp"]),
+  reason: z.enum(["new", "assigned", "overdue"]),
+  kind: z.enum(["booking", "message", "handoff", "task"]),
+  source: z.enum(["call", "whatsapp", "manual"]),
   createdAt: z.string().min(1),
   followUpId: z.string().min(1),
   // The item's workspace, so the link opens it there for a member of two.
   // Optional: a database from before 2026-12-02 does not send it.
   orgId: z.string().uuid().optional(),
+  // The item's due time (overdue reminders). Optional for the same reason.
+  dueAt: z.string().min(1).nullable().optional(),
 });
 export type FollowUpAlert = z.infer<typeof alert>;
 export const parseFollowUpAlert = (value: unknown): FollowUpAlert => alert.parse(value);
 
-const ACTION = {
+const ACTION: Record<Exclude<FollowUpAlert["kind"], "task">, { en: string; ms: string }> = {
   message: { en: "took a message", ms: "menerima mesej" },
   booking: { en: "recorded a booking request", ms: "merekodkan permintaan tempahan" },
   handoff: { en: "asked for a staff member", ms: "meminta kakitangan" },
 };
-const FROM = {
+const FROM: Record<Exclude<FollowUpAlert["source"], "manual">, { en: string; ms: string }> = {
   call: { en: "from a phone call", ms: "daripada panggilan telefon" },
   whatsapp: { en: "on WhatsApp", ms: "di WhatsApp" },
 };
@@ -38,21 +40,40 @@ function when(createdAt: string, lang: "en" | "ms") {
   return `${noticeDay(iso.slice(0, 10), lang)}, ${iso.slice(11, 16)}`;
 }
 
+// The first line: what happened, where, when. A manual item was added by a
+// person, not the agent (follow-up extras design, E1).
+function opening(a: FollowUpAlert, lang: "en" | "ms") {
+  const at = when(a.createdAt, lang);
+  if (a.source === "manual" || a.kind === "task")
+    return lang === "en"
+      ? `A team member added a follow-up at ${at}.`
+      : `Ahli pasukan menambah satu susulan pada ${at}.`;
+  return lang === "en"
+    ? `The JomCall agent ${ACTION[a.kind].en} ${FROM[a.source].en} at ${at}.`
+    : `Ejen JomCall ${ACTION[a.kind].ms} ${FROM[a.source].ms} pada ${at}.`;
+}
+
 export function followUpAlertMail(a: FollowUpAlert, appBase: string) {
   const link = `${appBase.replace(/\/+$/, "")}/app/follow-ups?item=${a.followUpId}${a.orgId ? `&workspace=${a.orgId}` : ""}`;
   const assigned = a.reason === "assigned";
-  const subject = assigned
-    ? "A follow-up was assigned to you / Satu susulan diberikan kepada anda"
-    : "New follow-up in JomCall / Susulan baharu dalam JomCall";
+  const overdue = a.reason === "overdue";
+  if (overdue && !a.dueAt) throw Error("DUE_TIME_MISSING");
+  const subject = overdue
+    ? "A follow-up is overdue / Satu susulan sudah lewat"
+    : assigned
+      ? "A follow-up was assigned to you / Satu susulan diberikan kepada anda"
+      : "New follow-up in JomCall / Susulan baharu dalam JomCall";
   return {
     subject,
     text: [
-      `The JomCall agent ${ACTION[a.kind].en} ${FROM[a.source].en} at ${when(a.createdAt, "en")}.`,
+      opening(a, "en"),
       ...(assigned ? ["It has been assigned to you."] : []),
+      ...(overdue ? [`It was due at ${when(a.dueAt!, "en")} and is still open.`] : []),
       `Open: ${link}`,
       "",
-      `Ejen JomCall ${ACTION[a.kind].ms} ${FROM[a.source].ms} pada ${when(a.createdAt, "ms")}.`,
+      opening(a, "ms"),
       ...(assigned ? ["Susulan ini diberikan kepada anda."] : []),
+      ...(overdue ? [`Tarikh akhirnya ${when(a.dueAt!, "ms")} dan ia masih terbuka.`] : []),
       `Buka: ${link}`,
     ].join("\n"),
   };
