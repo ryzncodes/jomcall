@@ -73,3 +73,7 @@ Migration first (adds columns with defaults, new tables, replaces functions; no 
 - The morning summary and weekly report read every organization once each run window; at today's size that is cheap, and the unique key stops repeats.
 - A member of two workspaces gets two separate digests.
 - Overdue reminders for unassigned items go to every owner and admin with the switch on; a busy business may prefer the morning summary and switch reminders off.
+
+## Addendum (2026-12-03): agent-booking email
+
+Owner decision 2026-12-03: owners and admins get an email for each booking the agent makes itself on a phone call. The bookings-from-calls work (`docs/superpowers/specs/2026-12-03-bookings-from-calls-design.md` section 5.6, its own branch) makes that call's follow-up already `done` with its confirmed booking and `closed_by` null, by insert or, when the same request was repeated after a cut-off turn, by moving the open item to done. Two triggers (`follow_up_alert_agent_booked`, after insert and after that update) queue alert reason `agent_booked` for each active owner and admin whose new-item switch is on; a staff "Confirm booking" sets `closed_by` and never matches. At send time the booking must still be `confirmed`, else the alert is skipped. The email (English then BM) says the agent booked an appointment from a phone call, the appointment's Kuala Lumpur time and the link; no name, number, service or business name. The follow-up page now opens a linked done item on the Done tab.

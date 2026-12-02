@@ -12,6 +12,7 @@ import { viewOf, type View } from "./rules";
 import { Home } from "./home";
 import { Questions } from "./questions";
 import { SaveLine } from "./save-line";
+import { SideTest, useWide } from "./side-test";
 
 export { PublishedAgent };
 
@@ -60,7 +61,8 @@ function useHashView(): View {
 function Shell() {
   const w = useWords(),
     page = useAgentPage(),
-    view = useHashView();
+    view = useHashView(),
+    wide = useWide();
   // Opening hours has its own address (/app/hours leads here), so its tab
   // says so; every other view keeps the agent page's title.
   const hoursTitle = w("Opening hours", "Waktu operasi") + " · JomCall";
@@ -72,7 +74,7 @@ function Shell() {
       document.title = before;
     };
   }, [view, hoursTitle]);
-  return (
+  const main = (
     <div className="agent-page">
       <header className="agent-head">
         <h1>{w("Your agent", "Ejen anda")}</h1>
@@ -111,6 +113,15 @@ function Shell() {
         </>
       )}
     </div>
+  );
+  // Publish has its own "Try it first"; the panel stays beside every view.
+  return wide ? (
+    <div className="agent-split">
+      {main}
+      <SideTest />
+    </div>
+  ) : (
+    main
   );
 }
 

@@ -8,7 +8,7 @@ import { noticeDay } from "./billing-notice.ts";
 const alert = z.object({
   operationId: z.string().min(1),
   email: z.string().min(1),
-  reason: z.enum(["new", "assigned", "overdue"]),
+  reason: z.enum(["new", "assigned", "overdue", "agent_booked"]),
   kind: z.enum(["booking", "message", "handoff", "task"]),
   source: z.enum(["call", "whatsapp", "manual", "workflow"]),
   createdAt: z.string().min(1),
@@ -18,6 +18,8 @@ const alert = z.object({
   orgId: z.string().uuid().optional(),
   // The item's due time (overdue reminders). Optional for the same reason.
   dueAt: z.string().min(1).nullable().optional(),
+  // The booking's start (a booking the agent made itself on a call).
+  bookingStartAt: z.string().min(1).nullable().optional(),
 });
 export type FollowUpAlert = z.infer<typeof alert>;
 export const parseFollowUpAlert = (value: unknown): FollowUpAlert => alert.parse(value);
@@ -60,6 +62,23 @@ function opening(a: FollowUpAlert, lang: "en" | "ms") {
 
 export function followUpAlertMail(a: FollowUpAlert, appBase: string) {
   const link = `${appBase.replace(/\/+$/, "")}/app/follow-ups?item=${a.followUpId}${a.orgId ? `&workspace=${a.orgId}` : ""}`;
+  // A booking the agent made itself on a phone call (owner decision
+  // 2026-12-03): the booking's time, never who booked or what for.
+  if (a.reason === "agent_booked") {
+    if (!a.bookingStartAt) throw Error("BOOKING_TIME_MISSING");
+    return {
+      subject: "The agent booked an appointment / Ejen telah menempah temu janji",
+      text: [
+        "The agent booked an appointment from a phone call.",
+        `Appointment: ${when(a.bookingStartAt, "en")} (Kuala Lumpur time).`,
+        `Open: ${link}`,
+        "",
+        "Ejen telah menempah temu janji daripada panggilan telefon.",
+        `Temu janji: ${when(a.bookingStartAt, "ms")} (waktu Kuala Lumpur).`,
+        `Buka: ${link}`,
+      ].join("\n"),
+    };
+  }
   const assigned = a.reason === "assigned";
   const overdue = a.reason === "overdue";
   if (overdue && !a.dueAt) throw Error("DUE_TIME_MISSING");

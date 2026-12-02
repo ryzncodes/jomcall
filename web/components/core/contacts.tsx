@@ -22,9 +22,24 @@ import {
 } from "./state";
 import { Field } from "./field";
 import { ContactNameField } from "./contact-fields";
+import {
+  ContactFacts,
+  ContactFilters,
+  ContactLinksPanel,
+  ContactTools,
+  CrmFieldsEditor,
+  crmDraft,
+  crmInput,
+  leadStatusLabel,
+  useContactFields,
+} from "./contact-crm";
 export function LocalContacts() {
   const w = useWords(),
-    { client } = useCore();
+    { client, workspace } = useCore();
+  const [filter, setFilter] = useState<{
+    tag: string;
+    status: NonNullable<Contact["lead_status"]> | "";
+  }>({ tag: "", status: "" });
   const [search, setSearch] = useState(""),
     [cursor, setCursor] = useState<string>(),
     [selected, setSelected] = useState<string | undefined>(
@@ -32,8 +47,15 @@ export function LocalContacts() {
     ),
     [adding, setAdding] = useState(false);
   const list = useResource(
-    () => client.execute("listContacts", { search, cursor, limit: 25 }),
-    search + "|" + cursor,
+    () =>
+      client.execute("listContacts", {
+        search,
+        cursor,
+        limit: 25,
+        ...(filter.tag.trim() ? { tag: filter.tag.trim().toLowerCase() } : {}),
+        ...(filter.status ? { status: filter.status } : {}),
+      }),
+    search + "|" + cursor + "|" + filter.tag.trim() + "|" + filter.status,
   );
   return (
     <>
@@ -54,6 +76,9 @@ export function LocalContacts() {
           {w("Add contact", "Tambah kenalan")}
         </button>
       </Heading>
+      {workspace.role !== "staff" && (
+        <ContactTools onImported={() => list.reload()} />
+      )}
       <div
         className={`core-contact-desk ${selected || adding ? "core-has-profile" : ""}`}
       >
@@ -70,6 +95,14 @@ export function LocalContacts() {
               }}
             />
           </div>
+          <ContactFilters
+            tag={filter.tag}
+            status={filter.status}
+            onChange={(v) => {
+              setFilter(v);
+              setCursor(undefined);
+            }}
+          />
           {list.error ? (
             <Notice error={list.error} />
           ) : !list.data ? (
@@ -97,7 +130,9 @@ export function LocalContacts() {
                       ? w("Deletion pending", "Menunggu pemadaman")
                       : c.do_not_contact
                         ? w("Do not contact", "Jangan hubungi")
-                        : c.preferred_language.toUpperCase()}
+                        : c.lead_status
+                          ? leadStatusLabel(w, c.lead_status)
+                          : c.preferred_language.toUpperCase()}
                   </small>
                 </span>
               </button>
@@ -141,6 +176,10 @@ export function LocalContacts() {
               key={selected}
               id={selected}
               onDeleted={() => setSelected(undefined)}
+              onOpen={(id) => {
+                setSelected(id);
+                void list.reload();
+              }}
             />
           ) : (
             <div className="core-empty core-profile-empty">
@@ -174,7 +213,9 @@ function ContactEditor({
     [language, setLanguage] = useState<Contact["preferred_language"]>(
       contact?.preferred_language ?? "ms",
     ),
-    [revision] = useState(contact?.revision ?? 1);
+    [revision] = useState(contact?.revision ?? 1),
+    [crm, setCrm] = useState(() => crmDraft(contact)),
+    fields = useContactFields();
   return (
     <form
       className="core-form"
@@ -184,6 +225,7 @@ function ContactEditor({
           name,
           phone: phone.trim() || null,
           preferredLanguage: language,
+          ...crmInput(crm, fields.data ?? []),
         };
         const result = await a.run(() =>
           contact
@@ -231,6 +273,7 @@ function ContactEditor({
             ]}
           />
         </Field>
+        <CrmFieldsEditor value={crm} onChange={setCrm} />
         <button className="button button-dark">
           {a.busy
             ? w("Saving…", "Menyimpan…")
@@ -243,9 +286,11 @@ function ContactEditor({
 function ContactProfile({
   id,
   onDeleted,
+  onOpen,
 }: {
   id: string;
   onDeleted: () => void;
+  onOpen: (id: string) => void;
 }) {
   const w = useWords(),
     { client, workspace } = useCore();
@@ -267,6 +312,7 @@ function ContactProfile({
           </p>
         </div>
       </header>
+      <ContactFacts contact={c} />
       {c.deletion_pending && (
         <p className="storage-warning">
           {w(
@@ -302,6 +348,11 @@ function ContactProfile({
           onSaved={() => setEditing(false)}
         />
       )}
+      <ContactLinksPanel
+        contact={c}
+        onOpen={onOpen}
+        onChanged={() => void resource.reload()}
+      />
       <ContactHistory key={id} contactId={id}>
         <ContactBookings contactId={id} />
       </ContactHistory>

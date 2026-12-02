@@ -16,6 +16,7 @@ import { command, audit } from "../../db/src/receipts.ts";
 import { page } from "../../db/src/pagination.ts";
 import { manager } from "./authorization.ts";
 import { contactTimeline } from "./contact-timeline.ts";
+import { activeFields, applyCustom, contactCrmRoute } from "./contact-crm.ts";
 export async function contactsRoute(
   tx: PoolClient,
   ctx: TenantContext,
@@ -29,6 +30,8 @@ export async function contactsRoute(
     manager(ctx);
     return page(tx, ctx.orgId, "audit", query);
   }
+  const crm = await contactCrmRoute(tx, ctx, method, path, body, key);
+  if (crm !== undefined) return crm;
   if (path === "/contacts" && method === "GET")
     return page(tx, ctx.orgId, "contacts", query);
   const load = async (id: string, lock = false) => {
@@ -51,10 +54,23 @@ export async function contactsRoute(
       "createContact",
       v,
       async () => {
+        const custom = v.custom
+          ? applyCustom(await activeFields(tx, ctx.orgId), v.custom, {})
+          : {};
         const result = (
           await tx.query(
-            "insert into app.contact(org_id,name,phone_e164,preferred_language)values($1,$2,$3,$4)returning *",
-            [ctx.orgId, v.name, v.phone, v.preferredLanguage],
+            "insert into app.contact(org_id,name,phone_e164,preferred_language,email,tags,lead_status,source,custom)values($1,$2,$3,$4,$5,$6,$7,$8,$9)returning *",
+            [
+              ctx.orgId,
+              v.name,
+              v.phone,
+              v.preferredLanguage,
+              v.email ?? null,
+              v.tags ?? [],
+              v.leadStatus ?? null,
+              v.source ?? null,
+              custom,
+            ],
           )
         ).rows[0];
         const duplicate = v.phone
@@ -125,11 +141,38 @@ export async function contactsRoute(
       if (row.revision !== v.expectedRevision)
         throw new AppError("CONFLICT", 409);
       let added;
-      if ("phone" in v)
+      if ("phone" in v) {
         await tx.query(
           "update app.contact set name=$1,phone_e164=$2,preferred_language=$3 where id=$4",
           [v.name, v.phone, v.preferredLanguage, id],
         );
+        // The CRM fields, each only when sent (absent means unchanged).
+        if (v.email !== undefined)
+          await tx.query("update app.contact set email=$1 where id=$2", [
+            v.email,
+            id,
+          ]);
+        if (v.tags !== undefined)
+          await tx.query("update app.contact set tags=$1 where id=$2", [
+            v.tags,
+            id,
+          ]);
+        if (v.leadStatus !== undefined)
+          await tx.query("update app.contact set lead_status=$1 where id=$2", [
+            v.leadStatus,
+            id,
+          ]);
+        if (v.source !== undefined)
+          await tx.query("update app.contact set source=$1 where id=$2", [
+            v.source,
+            id,
+          ]);
+        if (v.custom !== undefined)
+          await tx.query("update app.contact set custom=$1 where id=$2", [
+            applyCustom(await activeFields(tx, ctx.orgId), v.custom, row.custom),
+            id,
+          ]);
+      }
       if ("text" in v)
         added = (
           await tx.query(

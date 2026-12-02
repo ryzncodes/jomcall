@@ -201,3 +201,10 @@ Deviations from `docs/superpowers/specs/2026-11-26-call-summary-design.md`, each
 - `CALLER_LIMIT` refusals do not count as missed calls; runs are not back-filled for events before a workflow was switched on.
 - Template steps never fill variables, so only templates with no variables can be chosen.
 - The `/app/outbound` tab title is "Callbacks" / "Panggilan balik" in every mode, the mock preview too (the page-title guard wants one literal title).
+
+## 2026-12-02: contact fields, merge and CSV (branch `claude/contacts-crm-5bd144`)
+
+- Unmerge keeps do not contact on, even when the merge turned it on (the draft design turned it off again if no one had changed it since). A note on the kept contact says so; staff can turn it off by hand with a reason. Safer for PDPA.
+- The export's created time is written in Asia/Kuala_Lumpur (`YYYY-MM-DD HH:MM`), header `Created (Asia/Kuala_Lumpur)`; import ignores that column.
+- Only the latest merge into a contact can be undone (`MERGE_NOT_LATEST`), so merges are undone in reverse order.
+- `app_private.contact_tags_ok` stays executable by public: it is used in a check constraint, and revoking it would break contact inserts by other roles.

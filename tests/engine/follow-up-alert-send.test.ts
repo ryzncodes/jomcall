@@ -105,3 +105,84 @@ test("a contact waiting for deletion sends nothing and the alert is skipped", as
     await h.close();
   }
 });
+
+// A booking the agent made itself on a call (bookings from calls, owner
+// decision 2026-12-03): the call's item is made done with its confirmed
+// booking and no closer. Here the open item is moved to done, as the
+// repeated-request path does; the insert path uses the same function.
+async function agentBooked(h: H, cancelBeforeSend = false) {
+  const c = await callItem(h);
+  const resourceId = (
+    await h.cleanup.query("insert into app.booking_resource(org_id,location_id,name,duration_minutes)values($1,$2,'Kerusi Contoh',30)returning id", [
+      h.orgA.id,
+      h.orgA.locationId,
+    ])
+  ).rows[0].id as string;
+  const start = "2026-12-10T02:30:00.000Z"; // 10:30 in Kuala Lumpur
+  const bookingId = (
+    await h.cleanup.query(
+      `insert into app.booking(org_id,contact_id,resource_id,location_id,title,start_at,end_at,timezone,status,source,creator_id)
+       values($1,$2,$3,$4,'Temu janji',$5,$5::timestamptz+interval '30 minutes','Asia/Kuala_Lumpur','confirmed','staff',$6)returning id`,
+      [h.orgA.id, c.contactId, resourceId, h.orgA.locationId, start, h.alice.userId],
+    )
+  ).rows[0].id as string;
+  // The open item's own 'new' alert is dropped so only the booking email is counted.
+  await h.cleanup.query("delete from app.outbox where resource_id in(select id from app.follow_up_alert where follow_up_id=$1)", [c.followUpId]);
+  await h.cleanup.query("delete from app.follow_up_alert where follow_up_id=$1", [c.followUpId]);
+  await h.cleanup.query("update app.follow_up set state='done',booking_id=$2,closed_at=now(),revision=revision+1 where id=$1", [c.followUpId, bookingId]);
+  if (cancelBeforeSend) await h.cleanup.query("update app.booking set status='cancelled' where id=$1", [bookingId]);
+  return { ...c, bookingId };
+}
+
+test("a booking the agent made on a call emails each owner its time, with no customer data", async () => {
+  const h = await createHarness();
+  try {
+    const c = await agentBooked(h);
+    const mail = new FakeSender();
+    await run(h, mail);
+    const sent = mail.sent.filter((m) => m.text.includes(c.followUpId));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, h.alice.confirmedEmail);
+    assert.equal(sent[0].subject, "The agent booked an appointment / Ejen telah menempah temu janji");
+    assert.match(sent[0].text, /The agent booked an appointment from a phone call\./);
+    assert.match(sent[0].text, /, 10:30 \(Kuala Lumpur time\)/);
+    assert.match(sent[0].text, /Ejen telah menempah temu janji daripada panggilan telefon\./);
+    for (const secret of [SECRET.name, SECRET.phone, ACCOUNT, SECRET.text, "Studio Contoh", "Kerusi Contoh"])
+      assert.ok(!sent[0].subject.includes(secret) && !sent[0].text.includes(secret), secret);
+    assert.deepEqual(await alertStates(h, c.followUpId), ["sent"]);
+  } finally {
+    await h.close();
+  }
+});
+
+test("an agent booking cancelled before the send emails nothing; a staff confirm never queues one", async () => {
+  const h = await createHarness();
+  try {
+    const c = await agentBooked(h, true);
+    const mail = new FakeSender();
+    await run(h, mail);
+    assert.equal(mail.sent.filter((m) => m.text.includes(c.followUpId)).length, 0);
+    assert.deepEqual(await alertStates(h, c.followUpId), ["skipped"]);
+    // A staff close sets closed_by: no agent-booking alert.
+    const d = await callItem(h);
+    await h.cleanup.query("delete from app.follow_up_alert where follow_up_id=$1", [d.followUpId]);
+    const b = (
+      await h.cleanup.query("select resource_id,location_id from app.booking where id=$1", [c.bookingId])
+    ).rows[0];
+    const staffBooking = (
+      await h.cleanup.query(
+        `insert into app.booking(org_id,contact_id,resource_id,location_id,title,start_at,end_at,timezone,status,source,creator_id)
+         values($1,$2,$3,$4,'Temu janji','2026-12-11T02:30:00Z','2026-12-11T03:00:00Z','Asia/Kuala_Lumpur','confirmed','staff',$5)returning id`,
+        [h.orgA.id, d.contactId, b.resource_id, b.location_id, h.alice.userId],
+      )
+    ).rows[0].id as string;
+    await h.cleanup.query("update app.follow_up set state='done',booking_id=$2,closed_by=$3,closed_at=now(),revision=revision+1 where id=$1", [
+      d.followUpId,
+      staffBooking,
+      h.alice.userId,
+    ]);
+    assert.deepEqual(await alertStates(h, d.followUpId), []);
+  } finally {
+    await h.close();
+  }
+});

@@ -129,6 +129,18 @@ import {
   dncInput,
   timelineInput,
   type ContactTimeline,
+  contactSources,
+  distinctInput,
+  fieldInput,
+  fieldUpdate,
+  importInput,
+  leadStatuses,
+  mergeInput,
+  tag,
+  unmergeInput,
+  type ContactField,
+  type ContactLinks,
+  type ImportPlan,
 } from "./contacts.ts";
 import { parseMode, type Mode } from "./hosting.ts";
 export { parseMode, type Mode };
@@ -219,6 +231,15 @@ export type AgentChanges = {
   published: boolean;
   changes: AgentChange[];
 };
+export type VersionRef = { id: string; sequence: number; created_at: string };
+// Two versions side by side, or a version and the draft (to is null).
+export type VersionComparison = {
+  from: VersionRef;
+  to: VersionRef | null;
+  settings: { from: AgentSettings; to: AgentSettings };
+  count: number;
+  changes: AgentChange[];
+};
 export type Contact = {
   id: string;
   org_id: string;
@@ -229,6 +250,12 @@ export type Contact = {
   deletion_pending: boolean;
   revision: number;
   created_at: string;
+  email: string | null;
+  tags: string[];
+  lead_status: (typeof leadStatuses)[number] | null;
+  source: (typeof contactSources)[number] | null;
+  // Owner-defined field id to value.
+  custom: Record<string, string | number | boolean>;
 };
 export type Note = { id: string; text: string; created_at: string };
 export type Consent = {
@@ -465,7 +492,59 @@ export const commands = {
       .strict(),
     out<Organization>(),
   ),
-  listContacts: route("GET", "/contacts", pages, out<Page<Contact>>()),
+  listContacts: route(
+    "GET",
+    "/contacts",
+    pages.extend({
+      tag: tag.optional(),
+      status: z.enum(leadStatuses).optional(),
+    }),
+    out<Page<Contact>>(),
+  ),
+  contactFields: route("GET", "/contact-fields", empty, out<ContactField[]>()),
+  createContactField: route(
+    "POST",
+    "/contact-fields",
+    fieldInput,
+    out<ContactField>(),
+  ),
+  updateContactField: route(
+    "PATCH",
+    "/contact-fields/:id",
+    fieldUpdate,
+    out<ContactField>(),
+  ),
+  contactDuplicates: route(
+    "GET",
+    "/contacts/:id/duplicates",
+    id,
+    out<ContactLinks>(),
+  ),
+  markDistinct: route(
+    "POST",
+    "/contacts/:id/distinct",
+    distinctInput,
+    out<ContactLinks>(),
+  ),
+  mergeContacts: route(
+    "POST",
+    "/contacts/merge",
+    mergeInput,
+    out<{ mergeId: string; survivorId: string }>(),
+  ),
+  unmergeContacts: route(
+    "POST",
+    "/contact-merges/:id/undo",
+    unmergeInput,
+    out<{ mergeId: string; survivorId: string }>(),
+  ),
+  previewImport: route(
+    "POST",
+    "/contacts/import/preview",
+    importInput,
+    out<ImportPlan>(),
+  ),
+  importContacts: route("POST", "/contacts/import", importInput, out<ImportPlan>()),
   getContact: route("GET", "/contacts/:id", id, out<Profile>()),
   createContact: route(
     "POST",
@@ -557,6 +636,14 @@ export const commands = {
     out<Agent>(),
   ),
   agentChanges: route("GET", "/agents/:id/changes", id, out<AgentChanges>()),
+  compareVersions: route(
+    "GET",
+    "/agents/:id/compare",
+    id
+      .extend({ from: uuid, to: z.union([uuid, z.literal("draft")]) })
+      .strict(),
+    out<VersionComparison>(),
+  ),
   publish: route(
     "POST",
     "/agents/:id/publish",

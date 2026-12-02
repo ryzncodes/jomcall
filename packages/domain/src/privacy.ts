@@ -50,6 +50,15 @@ export async function privacyRoute(
       "privacy." + create[2],
       { id, ...v },
       async () => {
+        // A merged contact is hidden (the read policy); a request goes to
+        // the contact it was merged into, whose export and deletion cover it.
+        const visible = (
+          await tx.query(
+            "select 1 from app.contact where org_id=$1 and id=$2",
+            [ctx.orgId, id],
+          )
+        ).rowCount;
+        if (!visible) throw new AppError("NOT_FOUND", 404);
         const data = (
           await tx.query(
             "select app_private.request_privacy($1,$2,$3,$4,$5) as result",
@@ -123,6 +132,22 @@ export async function privacyRoute(
       preparedAt: j.completed_at,
       generatedAt: new Date().toISOString(),
       contact: c,
+      // Labels for the keys of contact.custom (owner-defined fields,
+      // archived ones included), so every stored value can be read.
+      customFields: (
+        await tx.query(
+          "select id,label,kind,archived from app.contact_field where org_id=$1 order by position,created_at,id",
+          [ctx.orgId],
+        )
+      ).rows,
+      // Contacts merged into this one (hidden, kept so a merge can be
+      // undone) and the merge records, with what each merge filled in.
+      ...(
+        await tx.query(
+          "select app_private.contact_merge_export($1) as merged",
+          [c.id],
+        )
+      ).rows[0].merged,
       notes,
       consents,
       agentTests: (
