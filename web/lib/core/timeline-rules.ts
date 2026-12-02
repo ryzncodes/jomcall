@@ -37,6 +37,9 @@ export function entryLine(e: TimelineEntry, w: W): string {
               ),
         );
       if (e.after_hours) parts.push(w("After hours", "Luar waktu"));
+      // The AI summary's reason, in the viewer's language.
+      if (e.reason_en || e.reason_ms)
+        parts.push(w(e.reason_en ?? e.reason_ms!, e.reason_ms ?? e.reason_en!));
       return parts.join(" · ");
     }
     case "chat": {
@@ -121,3 +124,22 @@ export function appendPage(
   const seen = new Set(shown.map((e) => e.kind + ":" + e.id));
   return [...shown, ...page.filter((e) => !seen.has(e.kind + ":" + e.id))];
 }
+
+// The History filter's kinds, in the order the picker lists them.
+export const FILTER_KINDS: TimelineEntry["kind"][] = [
+  "call",
+  "chat",
+  "booking",
+  "follow_up",
+  "note",
+  "consent",
+];
+// The picker's plural words; the entry heading keeps LABELS.
+export const FILTER_LABELS: Record<TimelineEntry["kind"], [string, string]> = {
+  call: ["Calls", "Panggilan"],
+  chat: ["WhatsApp chats", "Sembang WhatsApp"],
+  booking: ["Appointments", "Janji temu"],
+  note: ["Notes", "Nota"],
+  consent: ["Consent", "Persetujuan"],
+  follow_up: ["Follow-ups", "Susulan"],
+};

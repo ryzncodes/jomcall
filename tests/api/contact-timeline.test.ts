@@ -102,7 +102,7 @@ test("every kind shows newest first; staff get no call words; open list on page 
       // No role reads what was said on a call here.
       assert.ok(!JSON.stringify(t).includes(WORDS));
       const c = t.items.find((e: { kind: string }) => e.kind === "call");
-      assert.deepEqual(Object.keys(c).sort(), ["after_hours", "at", "duration_seconds", "id", "kind", "outcome", "refusal", "state", "transfer_result"]);
+      assert.deepEqual(Object.keys(c).sort(), ["after_hours", "at", "duration_seconds", "id", "kind", "outcome", "reason_en", "reason_ms", "refusal", "state", "transfer_result"]);
       const chat = t.items.find((e: { kind: string }) => e.kind === "chat");
       assert.equal(chat.last_body, "Ada slot petang?");
       assert.equal(chat.last_author, "customer");
@@ -195,6 +195,81 @@ test("bad cursors, another contact's cursor and another workspace are refused", 
     // Bob's workspace cannot see orgA's contact.
     assert.equal((await get(h.bob, h.orgB.id, `/contacts/${id}/timeline`)).status, 404);
     assert.equal((await get(h.alice, h.orgA.id, `/contacts/${randomUUID()}/timeline`)).status, 404);
+  } finally {
+    await close();
+  }
+});
+
+test("search and one kind narrow History; cursors keep their filter; staff still get no call words", async () => {
+  const { h, get, q, close } = await setup();
+  try {
+    const id = await contact(h);
+    const { callId } = await call(h, id, "2026-11-20T09:00:00+08:00");
+    await q(
+      `insert into app.call_summary(org_id,namespace,call_id,state,reason_en,reason_ms,outcome_en,outcome_ms,next_step_en,next_step_ms,model,completed_at)
+       values($1,$2,$3,'done','Asked about a haircut price','Tanya harga potong rambut','Told the price','Diberitahu harga','None','Tiada','claude-haiku-5-5',now())`,
+      [h.orgA.id, h.namespace, callId],
+    );
+    const channelId = (
+      await q("insert into app.whatsapp_channel(org_id,namespace,location_id,agent_id)values($1,$2,$3,$4)returning id", [
+        h.orgA.id, h.namespace, h.orgA.locationId, h.orgA.agentId,
+      ])
+    ).rows[0].id;
+    const conversationId = (
+      await q("insert into app.conversation(org_id,channel_id,contact_id,wa_id,last_message_at)values($1,$2,$3,'60111111112','2026-11-21T10:00:00+08:00')returning id", [
+        h.orgA.id, channelId, id,
+      ])
+    ).rows[0].id;
+    // The match is an older message; the entry still shows the latest.
+    await q("insert into app.message(org_id,conversation_id,direction,author,kind,body,status,created_at)values($1,$2,'inbound','customer','text','Berapa harga rawatan rambut?','received','2026-11-21T09:00:00+08:00')", [h.orgA.id, conversationId]);
+    await q("insert into app.message(org_id,conversation_id,direction,author,kind,body,status,created_at)values($1,$2,'inbound','customer','text','Terima kasih','received','2026-11-21T10:00:00+08:00')", [h.orgA.id, conversationId]);
+    const note = async (text: string, at: string) =>
+      (await q("insert into app.contact_note(org_id,contact_id,text,actor_id,created_at)values($1,$2,$3,$4,$5)returning id", [h.orgA.id, id, text, h.alice.userId, at])).rows[0].id;
+    const hairNote = await note("Suka potong rambut pendek.", "2026-11-22T08:00:00+08:00");
+    const percentNote = await note("Diskaun 50% bulan depan.", "2026-11-23T08:00:00+08:00");
+    await note("Datang pagi sahaja.", "2026-11-24T08:00:00+08:00");
+    const timeline = async (query: string, who = h.staff) => {
+      const r = await get(who, h.orgA.id, `/contacts/${id}/timeline${query}`);
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      return r.body.data;
+    };
+    const kinds = (t: { items: { kind: string; id: string }[] }) => t.items.map((e) => [e.kind, e.id]);
+
+    // "rambut" is in a note, an older chat message and the call's summary
+    // reason (BM); the call's words are never searched or shown.
+    const hair = await timeline("?q=RAMBUT");
+    assert.deepEqual(kinds(hair), [["note", hairNote], ["chat", conversationId], ["call", callId]]);
+    assert.equal(hair.items[1].last_body, "Terima kasih");
+    assert.equal(hair.items[2].reason_en, "Asked about a haircut price");
+    assert.ok(!JSON.stringify(hair).includes(WORDS));
+    assert.deepEqual(kinds(await timeline("?q=" + encodeURIComponent("Rahsia panggilan"))), []);
+    // "%" is a letter, not a wildcard.
+    assert.deepEqual(kinds(await timeline("?q=" + encodeURIComponent("50%"))), [["note", percentNote]]);
+    assert.deepEqual(kinds(await timeline("?q=" + encodeURIComponent("%"))), [["note", percentNote]]);
+    // One kind, alone or with the search.
+    assert.deepEqual(kinds(await timeline("?kind=call")), [["call", callId]]);
+    assert.deepEqual((await timeline("?kind=note")).items.length, 3);
+    assert.deepEqual(kinds(await timeline("?kind=note&q=rambut")), [["note", hairNote]]);
+    // "Still open" is not filtered.
+    assert.equal((await timeline("?kind=note")).open.length, 1);
+    // Bad filters are refused.
+    assert.equal((await get(h.staff, h.orgA.id, `/contacts/${id}/timeline?kind=audit`)).status, 422);
+    assert.equal((await get(h.staff, h.orgA.id, `/contacts/${id}/timeline?q=${"a".repeat(101)}`)).status, 422);
+
+    // A cursor drawn with one filter is refused under another.
+    for (let i = 0; i < 31; i++) await note("Nota tambahan " + i, `2026-10-01T08:${String(i).padStart(2, "0")}:00+08:00`);
+    const first = await timeline("?kind=note&q=tambahan");
+    assert.equal(first.items.length, 30);
+    assert.ok(first.next);
+    const second = await timeline(`?kind=note&q=tambahan&cursor=${first.next}`);
+    assert.equal(second.items.length, 1);
+    assert.equal(second.next, null);
+    for (const other of ["", "?kind=note", "?q=tambahan", "?kind=call&q=tambahan"]) {
+      const sep = other ? "&" : "?";
+      const r = await get(h.staff, h.orgA.id, `/contacts/${id}/timeline${other}${sep}cursor=${first.next}`);
+      assert.equal(r.status, 422, other);
+      assert.equal(r.body.error.code, "INVALID_CURSOR");
+    }
   } finally {
     await close();
   }

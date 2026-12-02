@@ -84,7 +84,7 @@ export async function contactsRoute(
     const row = await load(id);
     if (action === "timeline") {
       const v = timelineInput.parse({ ...Object.fromEntries(query), id });
-      return contactTimeline(tx, ctx, row, v.cursor);
+      return contactTimeline(tx, ctx, row, v.cursor, { kind: v.kind, q: v.q });
     }
     if (action === "notes" || action === "consents")
       return page(tx, ctx.orgId, action, query, id);
