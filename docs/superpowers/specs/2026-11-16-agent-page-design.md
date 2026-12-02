@@ -228,7 +228,7 @@ Branch `fix/agent-page-leftovers`. No migration. The list of known limits above 
 - Fixed here: "+ Branch" copying a main branch closed every day now saves that week; a never-set branch sends nothing while a time is still being typed.
 - Closed dates merge date by date after a conflict or a reload (the owner's additions, removals and label changes laid over the other tab's list).
 - Home counts what a publish would make live: confirmed facts of active packs, pack default rules plus the owner's rules, confirmed prices (the server sends `live` counts).
-- An archived branch reads "Branch removed, its hours no longer said: …"; a new branch "Opening hours added: …".
+- An archived branch reads "Branch removed: …"; a new branch "Opening hours added: …".
 - Status lines sit in always-present live regions; each branch has one announced hours line ("Saving hours…", "Hours not saved yet", "Hours saved") and the rows' own states are no longer live regions.
 - While a restore holds the page, writes other than settings are refused and their controls disabled (call types, What it knows, answers to questions, Publish). Opening hours are not held, because a restore does not touch them.
 - 5.3: the "bookings affected" message now names the count, sent by the server beside the code.

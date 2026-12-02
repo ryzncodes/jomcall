@@ -668,8 +668,8 @@ test("changeLine words each hours op: an archived branch is not 'changed'", () =
   assert.deepEqual(
     changeLine({ kind: "hours", op: "removed", label: "Cawangan Ipoh" }),
     {
-      en: "Branch removed, its hours no longer said: Cawangan Ipoh",
-      ms: "Cawangan dibuang, waktunya tidak lagi disebut: Cawangan Ipoh",
+      en: "Branch removed: Cawangan Ipoh",
+      ms: "Cawangan dibuang: Cawangan Ipoh",
     },
   );
   assert.deepEqual(changeLine({ kind: "hours", op: "added", label: "Ipoh" }), {

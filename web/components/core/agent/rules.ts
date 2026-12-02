@@ -522,8 +522,8 @@ export function changeLine(
     // or a branch whose hours were never live.
     if (op === "removed")
       return {
-        en: `Branch removed, its hours no longer said: ${label}`,
-        ms: `Cawangan dibuang, waktunya tidak lagi disebut: ${label}`,
+        en: `Branch removed: ${label}`,
+        ms: `Cawangan dibuang: ${label}`,
       };
     if (op === "added")
       return {
