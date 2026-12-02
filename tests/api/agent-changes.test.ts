@@ -210,3 +210,56 @@ test("10,000 confirmed price rows: an unchanged list answers fast", async () => 
     await x.f.close();
   }
 });
+
+test("compare: two versions, a version and the draft; staff refused, other tenant 404", async () => {
+  const x = await fixture();
+  try {
+    await x.saveDraft();
+    await x.addRows([
+      { item: "Teh", price: 300 },
+      { item: "Kopi", price: 400 },
+    ]);
+    assert.equal((await x.publish()).status, 200);
+    await x.saveDraft({ greeting: "Selamat datang." });
+    await x.f.h.cleanup.query("update app.catalogue_row set price_sen=450 where agent_id=$1 and item='Kopi'", [x.f.h.orgA.agentId]);
+    await x.f.req("POST", x.agentPath + "/facts", { expectedAgentRevision: await x.rev(), title: "Parking", value: "Free." });
+    assert.equal((await x.publish()).status, 200);
+    const ids = (
+      await x.f.h.cleanup.query("select id from app.agent_version where agent_id=$1 order by sequence", [x.f.h.orgA.agentId])
+    ).rows.map((r) => r.id as string);
+    const compare = async (from: string, to: string) => {
+      const r = await x.f.req("GET", `${x.agentPath}/compare?from=${from}&to=${to}`);
+      assert.equal(r.status, 200);
+      return r.body.data as {
+        from: { sequence: number };
+        to: { sequence: number } | null;
+        settings: { from: { greeting: string }; to: { greeting: string } };
+        count: number;
+        changes: { kind: string; op: string; label: string }[];
+      };
+    };
+    const c = await compare(ids[0], ids[1]);
+    assert.equal(c.from.sequence, 1);
+    assert.equal(c.to?.sequence, 2);
+    assert.equal(c.settings.from.greeting, settings.greeting);
+    assert.equal(c.settings.to.greeting, "Selamat datang.");
+    assert.deepEqual(
+      c.changes.map((l) => `${l.kind}:${l.op}:${l.label}`).sort(),
+      ["fact:added:Parking", "price:changed:Kopi", "setting:changed:greeting"],
+    );
+    assert.equal(c.count, 3);
+    // The other way round reads as the opposite.
+    const back = await compare(ids[1], ids[0]);
+    assert.ok(back.changes.some((l) => l.kind === "fact" && l.op === "removed"));
+    // The latest version against the draft: nothing changed since.
+    const d = await compare(ids[1], "draft");
+    assert.equal(d.to, null);
+    assert.equal(d.count, 0);
+    assert.equal((await x.f.req("GET", `${x.agentPath}/compare?from=${ids[0]}&to=nope`)).status, 422);
+    const path = `/api/v1${x.agentPath}/compare?from=${ids[0]}&to=draft`;
+    assert.equal((await x.f.api.request(x.f.h.staff, x.f.h.orgA.id, "GET", path)).status, 403);
+    assert.equal((await x.f.api.request(x.f.h.bob, x.f.h.orgB.id, "GET", path)).status, 404);
+  } finally {
+    await x.f.close();
+  }
+});

@@ -150,6 +150,16 @@
 .core-record strong {
   font-size: 14px;
 }
+.core-tag,
+.core-check span.core-tag {
+  display: inline-block;
+  margin-inline-start: 8px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+}
 .core-record p {
   font-size: 13px;
   white-space: pre-wrap;
@@ -3368,4 +3378,90 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Compare two agent versions (More, Past versions). */
+.agent-compare {
+  display: grid;
+  gap: 12px;
+}
+.agent-compare-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+}
+.agent-compare-pick label {
+  display: grid;
+  gap: 4px;
+  font-size: 14px;
+}
+.agent-compare-setting {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+}
+.agent-compare-setting dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+}
+.agent-compare-setting dt {
+  color: var(--muted, inherit);
+}
+.agent-compare-setting dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The test panel beside the agent page on a wide screen. */
+.agent-split {
+  display: grid;
+  grid-template-columns: minmax(0, 640px) minmax(340px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.agent-side {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 12px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  min-width: 0;
+}
+.agent-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agent-side-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+/* Inside the side panel the test is one column whatever the window width,
+   and an open conversation sits above the controls. */
+.agent-side .core-test-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.agent-side .core-test-controls {
+  display: block;
+}
+.agent-side .core-test-open > .core-test-conversation {
+  order: -1;
+}
+.agent-side .core-test-welcome {
+  min-height: 0;
+}
+.agent-side .core-test-mode {
+  flex-wrap: wrap;
 }

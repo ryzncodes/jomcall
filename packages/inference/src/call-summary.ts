@@ -40,6 +40,7 @@ const SYSTEM = [
   "Paraphrase and never quote the caller or the agent; do not copy their words.",
   "Do not repeat names, numbers, addresses, IC or passport numbers, email addresses, account or card numbers, health details or money details. Say what kind of detail was given instead, for example \"gave their address for the delivery\".",
   "Describe only what happened in the turns. A booking request is \"asked to book\", never \"booked\" or \"confirmed\", because staff confirm it later. A message for staff is \"left a message\", never \"sent\".",
+  "Only when outcome is \"booked\", the agent confirmed the booking itself during the call: say the caller was booked, with the day and time in words.",
   "Write dates and times in words, for example \"Saturday morning\" or \"Friday at four in the afternoon\" (Bahasa Melayu: \"pagi Sabtu\", \"Jumaat pukul empat petang\"), never as digits.",
   "If the call is unclear, say \"Reason unclear\" (Bahasa Melayu: \"Sebab tidak jelas\") rather than guess.",
 ].join("\n");
@@ -316,11 +317,20 @@ const FALSE_SUCCESS_ZH = [
   "留言已发送",
 ];
 
-function claimsSuccess(text: string): boolean {
+// On a call whose outcome is "booked" the agent really confirmed a booking
+// (opted-in resource, bookings-from-calls design), so booking claims are
+// true there; a message is still never "sent".
+const MESSAGE_CLAIM_RE = FALSE_SUCCESS_RE.filter((re) => /mesej\|pesanan/.test(re.source));
+const MESSAGE_CLAIM_ZH = ["消息已发送", "留言已发送"];
+
+function claimsSuccess(text: string, booked = false): boolean {
   let t = text.toLowerCase().replace(/\s+/g, " ").trim();
-  if (FALSE_SUCCESS_ZH.some((p) => t.includes(p))) return true;
+  if ((booked ? MESSAGE_CLAIM_ZH : FALSE_SUCCESS_ZH).some((p) => t.includes(p))) return true;
   for (const re of NOT_A_CLAIM) t = t.replace(re, " ");
-  return FALSE_SUCCESS_RE.some((re) => re.test(t));
+  return (booked ? MESSAGE_CLAIM_RE : FALSE_SUCCESS_RE).some((re) => {
+    re.lastIndex = 0;
+    return re.test(t);
+  });
 }
 
 export function guardSummary(f: SummaryFields, input: SummaryInput): GuardCode | null {
@@ -331,7 +341,8 @@ export function guardSummary(f: SummaryFields, input: SummaryInput): GuardCode |
   if (all.some((v) => quotes(v, turns))) return "QUOTE";
   const forms = callerForms(input.callerE164);
   if (all.some((v) => hasDetail(v, forms))) return "PERSONAL_DETAIL";
-  if (all.some(claimsSuccess)) return "FALSE_SUCCESS";
+  const booked = input.outcome === "booked";
+  if (all.some((v) => claimsSuccess(v, booked))) return "FALSE_SUCCESS";
   return null;
 }
 

@@ -353,3 +353,14 @@ test("writeSummary happy path, guard error, abort and failure", async () => {
   assert.deepEqual(await writeSummary(aborting, base(), { signal: ac.signal }), { error: "MODEL_TIMEOUT" });
   assert.deepEqual(await writeSummary(aborting, base()), { error: "MODEL_FAILED" });
 });
+
+test("a call the agent booked may say booked; a message is still never sent", () => {
+  const booked = base({ outcome: "booked" });
+  const said = fields({ outcome_en: "The caller was booked for Saturday morning.", outcome_ms: "Pemanggil telah ditempah untuk pagi Sabtu." });
+  assert.equal(guardSummary(said, booked), null);
+  assert.equal(guardSummary(said, base()), "FALSE_SUCCESS");
+  assert.equal(guardSummary(fields({ outcome_en: "Booked Saturday morning and the message was sent." }), booked), "FALSE_SUCCESS");
+  assert.equal(guardSummary(fields({ outcome_en: "预约成功" }), booked), null);
+  assert.equal(guardSummary(fields({ outcome_en: "留言已发送" }), booked), "FALSE_SUCCESS");
+  assert.match(summaryRequest(booked).system, /outcome is "booked"/);
+});
