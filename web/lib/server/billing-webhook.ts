@@ -9,6 +9,8 @@ import { paymentProvider } from "../../../packages/domain/src/billing.ts";
 import { requireApp } from "./config.ts";
 import { database } from "./services.ts";
 import { respond, failure } from "./http.ts";
+import { clientAddress } from "./client-address.ts";
+import { failureLimiter } from "./webhook-limit.ts";
 
 // Provider webhooks and the browser's return from checkout. No session,
 // cookie or CSRF token: the provider's signature is the only authority,
@@ -43,6 +45,9 @@ function configured(name: string) {
   return paymentProvider();
 }
 
+// Refused deliveries per caller address (./webhook-limit.ts).
+const refusals = failureLimiter();
+
 // POST /api/billing/webhook/<provider>. Curlec wants a 2xx within 5 seconds
 // and retries anything else for 24 hours, so every verified event, including
 // ones held for review or ignored, answers 200. A database failure answers
@@ -52,14 +57,19 @@ export async function handleBillingWebhook(request: Request, name: string) {
     if (request.method !== "POST")
       throw new AppError("METHOD_NOT_ALLOWED", 405);
     const provider = configured(name);
-    const raw = await readLimited(request, 64 * 1024);
+    // Checked before the body is read; only refusals below count.
+    const caller = clientAddress(request);
+    if (refusals.blocked(caller)) throw new AppError("RATE_LIMITED", 429);
     let event;
     try {
+      const raw = await readLimited(request, 64 * 1024);
       event = provider.parseWebhook(raw, {
         signature: request.headers.get("x-razorpay-signature"),
         contentType: request.headers.get("content-type"),
       });
     } catch (e) {
+      refusals.fail(caller);
+      if (e instanceof AppError) throw e;
       const code = e instanceof Error ? e.message : "";
       if (code === "BAD_SIGNATURE") throw new AppError("BAD_SIGNATURE", 401);
       throw new AppError("INVALID_CALLBACK", 400);

@@ -416,20 +416,24 @@ RUN="docker compose exec -T $T -w /app agent node --import tsx scripts/hosted/ph
 - `$RUN --buy <number> --label "<customer>" --allowed <the supplier ranges from firewall.md, comma separated>` buys it on the trunk and adds it to LiveKit's inbound trunk. Safe to repeat for the same number: it is not bought twice.
 - `$RUN --release <number>` releases it at Twilio.
 
-Then add the number to the customer's workspace (the command does not write to JomCall's database), and switch it off on their Phone numbers screen after a release. In hosted mode the server refuses a number added from the app (every number sits on one shared trunk, so a workspace that could add any number could answer another business's callers), so the operator adds the row, as the database owner in the SQL editor, with the owner's yes each time:
+Then put the number on the customer's workspace with `scripts/hosted/phone-assign.ts` (`npm run phone:assign`; the provision command does not write to JomCall's database), and switch it off on their Phone numbers screen after a release. In hosted mode the server refuses a number added from the app (every number sits on one shared trunk, so a workspace that could add any number could answer another business's callers), so the operator adds it, with the owner's yes each time. The command replaces the hand-written insert used until 2026-12-02, which had no plan check. It runs from a clean release folder on the owner's machine (not on the server), with the release env file `npm run hosted:migrate` uses, and asks for the same typed confirmation:
 
-```sql
-insert into app.phone_number(org_id, location_id, agent_id, e164, label)
-select o.id,
-       (select l.id from app.location l where l.org_id = o.id and l.primary_location and l.archived_at is null),
-       (select a.id from app.agent a where a.org_id = o.id order by a.created_at limit 1),
-       '<the number, +60...>', '<label>'
-from app.organization o where o.id = '<workspace id from the request email>';
+```bash
+npm run phone:assign -- --target staging --env-file ~/secure/release-staging.env --org <workspace id from the request email> --number <the number, +60...> --label "<customer>" --operator "<your name>"
 ```
+
+It writes in one transaction and refuses, changing nothing, when:
+
+- `PLAN_REQUIRED`: the workspace's plan includes no phone number (pay as you go, no plan, or a plan that stopped). The owner picks Starter or Growth on `/app/billing` first.
+- `NUMBER_LIMIT`: every number the plan includes is already active (Starter and Growth include one).
+- `NUMBER_IN_USE`: the number is active in another workspace.
+- `NO_LOCATION` / `NO_AGENT`: the workspace has no main branch or no agent.
+
+An unpaid plan still in grace counts as covering its number, as on the phone line. The number goes on the main branch and the published agent (else the oldest agent); the workspace's own switched-off row for the same number is switched back on instead of adding a second. Running it again for a number already on that workspace changes nothing. Each assignment is audited as `phone_number.assigned_by_operator`. It prints one JSON line; exit code 1 means refused or failed. Without `--target` it works only on the local database (`LOCAL_ADMIN_DATABASE_URL` on 127.0.0.1:54622).
 
 #### How a customer asks (migration `20261120100000_phone_number_request.sql`)
 
-An owner or admin on a plan that includes a number presses "Request my number" on the Phone numbers screen, with the area they would like and, optionally, their existing business number. The screen then says the number is being set up, usually within 2 working hours. Every five minutes the engine reads the open requests: it logs `PHONE_NUMBER_REQUESTED open=<n>` and, when `JOMCALL_OPERATOR_EMAIL` is set in `engine.env`, emails that address the workspace name and id, the area, the existing number and who asked, and again every 4 hours while the request stays open. **Set `JOMCALL_OPERATOR_EMAIL`, or nobody is told.** The insert above answers the request by itself (a trigger marks it ready when the number is active), and the engine then emails the workspace's owners that the number is ready (tried up to three times; a third failure logs `PHONE_REQUEST_READY_UNSENT`), with a link to the forwarding steps on the Phone numbers screen. The area is a wish only: a number's prefix must match the locality of the Twilio bundle's address.
+An owner or admin on a plan that includes a number presses "Request my number" on the Phone numbers screen, with the area they would like and, optionally, their existing business number. The screen then says the number is being set up, usually within 2 working hours. Every five minutes the engine reads the open requests: it logs `PHONE_NUMBER_REQUESTED open=<n>` and, when `JOMCALL_OPERATOR_EMAIL` is set in `engine.env`, emails that address the workspace name and id, the area, the existing number and who asked, and again every 4 hours while the request stays open. **Set `JOMCALL_OPERATOR_EMAIL`, or nobody is told.** The assign command answers the request by itself (a trigger marks it ready when the number is active), and the engine then emails the workspace's owners that the number is ready (tried up to three times; a third failure logs `PHONE_REQUEST_READY_UNSENT`), with a link to the forwarding steps on the Phone numbers screen. The area is a wish only: a number's prefix must match the locality of the Twilio bundle's address.
 
 Deploy order: apply the migration first (the web reads the new table as soon as it is deployed, and Vercel deploys on merge), then rebuild the engine.
 
@@ -626,6 +630,19 @@ Known limits: the volume is on the same disk as everything else and is not in th
 
 ---
 
+## Step 20. Billing hardening, [OWNER], applies a migration; then the engine is rebuilt
+
+Branch `feat/billing-hardening`. Nothing here has run on hosted staging or production.
+
+1. **[OWNER]** Apply `20261202160000_billing_notice_requeue.sql` from a clean release folder: `npm run hosted:migrate -- --target staging --env-file ~/secure/release-staging.env`. It replaces `app_private.unsettled_outbox` and `app_private.fail_terminal_outbox` and adds `app_private.requeue_lost_outbox` and `app_private.plan_phone_numbers`. Apply it before the web deploys (Vercel deploys on merge): the new web calls `plan_phone_numbers` when an owner switches a number back on. Apply it before the engine rebuild: an engine from before this change marks a lost billing email failed and never sends it twice.
+2. **[OWNER]** After the merge, rebuild and restart the engine (`docker compose up -d --build engine`). From then on a billing email whose queue job was lost is sent once more (same operation id); a phone or WhatsApp refusal email from an earlier Kuala Lumpur day is skipped instead.
+3. The web changes deploy with Vercel on merge and need no setting: the payment webhook limit (10 refused deliveries per address per minute, then 429; signed deliveries are never limited), and on the Phone numbers screen switching a number back on is refused beyond the numbers the plan includes (`NUMBER_LIMIT`, or `PLAN_REQUIRED` with none).
+4. Phone numbers are assigned with `npm run phone:assign` from now on (step 11), not with SQL.
+
+[CHECK] read only, in the SQL editor: `select delivery_state, count(*) from app.billing_notice where created_at > now() - interval '7 days' group by 1;` A `pending` count that stays above zero for more than a few minutes after the rebuild means notices are still stuck.
+
+[ROLLBACK] roll the engine back to the previous image; the migration can stay (the old engine only marks lost notices failed).
+
 ## Moving web to Cloudflare Workers later — NOT DONE
 
 Web stays on Vercel. It is kept swappable: application code uses no Vercel-only API; mode and origin come from `JOMCALL_MODE` and `APP_ORIGIN`; the client address comes from `x-real-ip` / `x-forwarded-for`. The only Vercel-specific lines are build settings (`web/vercel.json`, and `distDir` in `web/next.config.ts` keyed on `VERCEL`). A move would need, and none of it is built or tested:
@@ -633,7 +650,7 @@ Web stays on Vercel. It is kept swappable: application code uses no Vercel-only 
 1. A Next.js adapter for Workers (Cloudflare documents OpenNext and vinext; pick after checking support for this Next.js version).
 2. **Hyperdrive** (or an equivalent pooler) in front of Supabase for `APP_DATABASE_URL`: Workers open a new TCP connection per request, and the web path uses `pg`. The `JOMCALL_DATABASE_HOSTS` allow-list and TLS checks would have to accept the Hyperdrive host or binding.
 3. Node compatibility for `pg`, `node:crypto` and the Supabase client under `nodejs_compat`, checked by running `tests/hosting/web.test.ts` against the Workers runtime.
-4. Client address from `CF-Connecting-IP` instead of `x-real-ip` (one line in `web/lib/server/auth.ts`).
+4. Client address from `CF-Connecting-IP` instead of `x-real-ip` (one function in `web/lib/server/client-address.ts`, used by sign-in and the payment webhook limits).
 5. Secrets as Worker secrets, a staging and a production Worker, DNS switched from Vercel's CNAME to the Worker route, and a rollback that points DNS back at Vercel.
 
 ## Known gaps in this kit

@@ -19,6 +19,7 @@ import { appConfig } from "./config.ts";
 import { database } from "./services.ts";
 import { cookie, setCookie, respond, failure, readBody } from "./http.ts";
 import { issueCsrf, requireMutation } from "./csrf.ts";
+import { clientAddress } from "./client-address.ts";
 const names = () => appConfig().cookies;
 export function authClient() {
   const c = appConfig();
@@ -75,14 +76,6 @@ const credentials = z
 // The one-time token in a confirmation or recovery link.
 const linkHash = z.string().regex(/^[a-f0-9]{40,128}$/);
 const rates = new Map<string, { count: number; until: number }>();
-// The platform's proxy sets these headers; the first hop is the client.
-function clientAddress(request: Request) {
-  const forwarded =
-    request.headers.get("x-real-ip") ??
-    request.headers.get("x-forwarded-for")?.split(",")[0] ??
-    "";
-  return forwarded.trim().slice(0, 64) || "unknown";
-}
 // Hosted mode with JOMCALL_SIGNUP_ALLOW set: the address must be on the list
 // or hold a pending invitation. The refusal never says which, and never shows
 // the list. A failed invitation lookup refuses too (fails closed).

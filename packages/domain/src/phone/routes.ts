@@ -101,6 +101,24 @@ async function planIncludesNumber(tx: PoolClient, ctx: TenantContext) {
   ).rows[0].value === true;
 }
 
+// Hosted mode: switching a number back on must stay within the numbers the
+// plan includes, as the operator's assign command checks
+// (scripts/hosted/phone-assign-core.ts, same lock). A number already on is
+// left alone. Local mode keeps plan-less numbers for development and tests.
+async function requireNumberRoom(tx: PoolClient, ctx: TenantContext, id: string) {
+  await tx.query("select pg_advisory_xact_lock(hashtextextended('phone-assign:'||$1::text,0))", [ctx.orgId]);
+  const row = (await tx.query("select active from app.phone_number where org_id=$1 and id=$2", [ctx.orgId, id])).rows[0];
+  if (!row || row.active) return;
+  const included = Number(
+    (await tx.query("select app_private.plan_phone_numbers($1) as value", [ctx.orgId])).rows[0].value,
+  );
+  if (included <= 0) throw new AppError("PLAN_REQUIRED", 409);
+  const active = Number(
+    (await tx.query("select count(*)::int as n from app.phone_number where org_id=$1 and active", [ctx.orgId])).rows[0].n,
+  );
+  if (active >= included) throw new AppError("NUMBER_LIMIT", 409);
+}
+
 export async function phoneRoute(
   tx: PoolClient,
   ctx: TenantContext,
@@ -233,6 +251,7 @@ export async function phoneRoute(
         tx, ctx, key, "updatePhoneNumber", { id, ...v },
         async () => {
           await checkTargets(tx, ctx, v.locationId, v.agentId);
+          if (v.active && isHosted()) await requireNumberRoom(tx, ctx, id);
           const row = await guarded(tx, async () =>
             (
               await tx.query(
