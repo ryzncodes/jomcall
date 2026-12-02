@@ -1,5 +1,23 @@
 # Handoff
 
+## 2026-12-03: rules by business type (branch `feat/business-type-rules`, not merged)
+
+Design and build note: `docs/superpowers/specs/2026-12-03-business-type-rules-design.md`. No migration.
+
+**What changed**
+- `packages/domain/src/packs/type-rules.ts`: sector rules for six business types (clinic, air-con contractor, bakery, restaurant, car workshop, laundry or repair), only what the type's main pack does not already say. `pack_id` `type-<type id>`.
+- `resolveRules` adds them after pack rules, for agents with packs only; `loadCore` reads `organization.business_type`. Overrides (switch off, edit) use `app.knowledge_rule` as for pack rules; publish freezes them; restore rebuilds their overrides.
+- Knowledge core read returns `typeRules`; the agent page lists them under Rules with the tag "For your business type".
+
+**Verified (2026-12-03, local database)**
+- `tests/domain/type-rules.test.ts` 3 of 3; `tests/api/knowledge-core.test.ts` new test (listed, refused unknown id, switched off, frozen, restored, none without packs). Full checks: see the pull request.
+
+**Not verified**
+- Paid 48-case gates not re-run (owner not asked yet). Wording not reviewed by the owner or a native BM speaker. No model turn has used an overlay rule.
+
+**Next**
+- Owner: review the six overlays' wording; decide on the paid gates.
+
 ## 2026-12-02: merges #94 to #101, staging migrated and rebuilt, Valkey on a volume
 
 **What changed**
@@ -1146,6 +1164,15 @@ Branch `docs/first-run-design`. Design `docs/superpowers/specs/2026-11-21-first-
 - Website reading approved by the owner 2026-11-21 ("Yes, with safety guards", F12): own pull request after the checklist, every guard in section 6, then add to the AGENTS.md outbound list. Google Maps and social pages stay parked (F11). Setup reader confirmed on in production.
 - Not verified: Google Maps Platform storage terms for Places content; how forwarded calls arrive (caller number).
 - Next: owner reads the doc; then a build plan.
+
+## 2026-12-02: preview-only pages on the hosted site (backlog G)
+
+Branch `fix/hosted-preview-links`, web only, no migration.
+
+- Found: `/docs`, `/self-host`, `/admin`, `/app/outbound` and `/app/integrations` already answer "not found" on hosted (pull request #77); the "call our AI" demo has no route (the home page plays recorded sample calls instead); the sitemap and `llms.txt` do not name them.
+- Fixed: the public pricing page linked "Self-hosting guide" to `/self-host` on the hosted site, which opened "not found". It is now left out when `HOSTED`; the "Source on GitHub" link stays. A guard test (`tests/hosting/preview-routes.test.ts`) fails if a file under `web/components/public` links a preview-only page without `!HOSTED &&` before it. `docs/frontend/screens.md` has dated notes.
+- Verified: typecheck, guards 69 of 69, `check:core` 1502 of 1502, the three builds; the built hosted pricing pages (EN and BM) have no `/self-host` link, mock and local still do. Not checked in a browser (static HTML checked instead).
+- Skipped by owner decision: new landing demo clips and a Gacrux voice sample (paid speech run).
 
 ## 2026-12-03: agent builder round two, part 1 (compare, side test panel, live save lines)
 

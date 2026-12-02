@@ -4,6 +4,11 @@ import type { PoolClient } from "pg";
 import { AppError } from "../../../contracts/src/index.ts";
 import { LIMITS } from "../../../contracts/src/knowledge.ts";
 import { activePacks, packIds, type RuleKind } from "../packs/index.ts";
+import {
+  typeRuleSetByPackId,
+  typeRulesForBusiness,
+  type TypeRuleSet,
+} from "../packs/type-rules.ts";
 import { sha256 } from "./text.ts";
 import type { FrozenHours } from "./hours.ts";
 
@@ -50,13 +55,18 @@ type OverrideRow = {
   enabled: boolean;
 };
 // Pack defaults (English text, the prompt language) minus those the owner
-// switched off, with the owner's edits, then the owner's own rules.
+// switched off, with the owner's edits, then the business type's rules the
+// same way (only for an agent with packs, so older agents keep their prompt),
+// then the owner's own rules.
 export function resolveRules(
   packs: string[],
   rows: OverrideRow[],
+  typeRules?: TypeRuleSet,
 ): CoreRule[] {
   const out: CoreRule[] = [];
-  for (const pack of activePacks(packs))
+  const sets: { id: string; rules: TypeRuleSet["rules"] }[] = activePacks(packs);
+  if (typeRules && packs.length) sets.push({ id: typeRules.packId, rules: typeRules.rules });
+  for (const pack of sets)
     for (const rule of pack.rules) {
       const o = rows.find(
         (r) => r.pack_id === pack.id && r.pack_rule_id === rule.id,
@@ -77,10 +87,10 @@ export function resolveRules(
 
 export async function loadCore(tx: PoolClient, orgId: string, agentId: string) {
   const agent = (
-    await tx.query("select packs from app.agent where org_id=$1 and id=$2", [
-      orgId,
-      agentId,
-    ])
+    await tx.query(
+      "select a.packs,o.business_type from app.agent a join app.organization o on o.id=a.org_id where a.org_id=$1 and a.id=$2",
+      [orgId, agentId],
+    )
   ).rows[0];
   const packs: string[] = (agent?.packs ?? []).filter((p: string) =>
     packIds.includes(p),
@@ -107,7 +117,11 @@ export async function loadCore(tx: PoolClient, orgId: string, agentId: string) {
       [orgId, agentId],
     )
   ).rows;
-  return { packs, facts, rules: resolveRules(packs, ruleRows) };
+  return {
+    packs,
+    facts,
+    rules: resolveRules(packs, ruleRows, typeRulesForBusiness(agent?.business_type)),
+  };
 }
 
 // Count and hash of the confirmed catalogue rows (the freeze identity).
@@ -266,6 +280,21 @@ export async function restoreCore(
       await tx.query(
         "insert into app.knowledge_rule(org_id,agent_id,kind,text,pack_id,pack_rule_id,enabled)values($1,$2,$3,$4,$5,$6,$7)",
         [orgId, agentId, rule.kind, kept?.text ?? rule.text.en, pack.id, rule.id, !!kept],
+      );
+    }
+  // The business type's rules: the set named by the frozen rules (a version
+  // with every type rule switched off cannot be told apart from one made
+  // before type rules, so those come back switched on).
+  const typeSet = typeRuleSetByPackId(
+    frozen.find((r) => r.packId?.startsWith("type-"))?.packId ?? "",
+  );
+  if (typeSet)
+    for (const rule of typeSet.rules) {
+      const kept = frozen.find((r) => r.packId === typeSet.packId && r.ruleId === rule.id);
+      if (kept && kept.text === rule.text.en) continue;
+      await tx.query(
+        "insert into app.knowledge_rule(org_id,agent_id,kind,text,pack_id,pack_rule_id,enabled)values($1,$2,$3,$4,$5,$6,$7)",
+        [orgId, agentId, rule.kind, kept?.text ?? rule.text.en, typeSet.packId, rule.id, !!kept],
       );
     }
   for (const r of frozen.filter((r) => !r.packId))

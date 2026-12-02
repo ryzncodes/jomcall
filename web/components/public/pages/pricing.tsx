@@ -1,6 +1,7 @@
 import { common } from "@/content/public/common";
 import { pricing, pricingFaq } from "@/content/public/pricing";
 import { breadcrumbLd, faqLd, softwareAppLd } from "@/lib/json-ld";
+import { HOSTED } from "@/lib/hosted";
 import { publicPlans, sourceUrl } from "@/lib/pricing";
 import type { PublicLocale } from "@/lib/site";
 import { AppLink, Cta } from "../cta";
@@ -110,10 +111,13 @@ export function PricingPage({ locale }: { locale: PublicLocale }) {
               <h3 className="t-h3">{t.self.heading}</h3>
               <p className="t-muted">{t.self.body}</p>
               <p className="self-links">
-                <AppLink path="/self-host" locale={locale} className="link-arrow">
-                  {t.self.link}
-                  <Arrow />
-                </AppLink>
+                {/* /self-host is a preview-only page: not found on the hosted site. */}
+                {!HOSTED && (
+                  <AppLink path="/self-host" locale={locale} className="link-arrow">
+                    {t.self.link}
+                    <Arrow />
+                  </AppLink>
+                )}
                 <a className="link-arrow" href={sourceUrl} rel="noopener noreferrer">
                   {t.self.source}
                   <Arrow />

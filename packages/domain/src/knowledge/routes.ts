@@ -17,6 +17,7 @@ import {
 import { audit, command } from "../../../db/src/receipts.ts";
 import { manager } from "../authorization.ts";
 import { packById, packIds, packSummaries } from "../packs/index.ts";
+import { typeRuleSetByPackId, typeRulesForBusiness } from "../packs/type-rules.ts";
 import { enforceCoreLimits, factText, loadCore } from "./snapshot.ts";
 import { catalogueSearchText, lookupKeys } from "./text.ts";
 
@@ -118,9 +119,14 @@ export async function knowledgeRoute(
     // What the agent would use if published now: confirmed facts of active
     // packs, pack defaults plus the owner's rules, confirmed prices.
     const live = await loadCore(tx, ctx.orgId, agentId);
+    const businessType = (
+      await tx.query("select business_type from app.organization where id=$1", [ctx.orgId])
+    ).rows[0]?.business_type;
+    const typeSet = a.packs?.length ? typeRulesForBusiness(businessType) : undefined;
     return {
       revision: a.revision as number,
       packs: a.packs,
+      typeRules: typeSet ? { packId: typeSet.packId, type: typeSet.type, rules: typeSet.rules } : null,
       live: {
         facts: live.facts.length,
         rules: live.rules.length,
@@ -281,7 +287,10 @@ export async function knowledgeRoute(
           );
       } else if (action === "rules") {
         const v = ruleInput.parse(value);
-        if (v.packId && !packById(v.packId)?.rules.some((r) => r.id === v.packRuleId))
+        if (
+          v.packId &&
+          !(packById(v.packId) ?? typeRuleSetByPackId(v.packId))?.rules.some((r) => r.id === v.packRuleId)
+        )
           throw new AppError("UNKNOWN_RULE", 422);
         if (v.id) {
           const r = await tx.query(
