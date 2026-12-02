@@ -26,7 +26,7 @@ Out of scope (owner decision 2026-12-02): an error tracker; moving the web to Cl
 
 - **Table** `app.platform_operator(user_id uuid primary key references auth.users, email text, added_at, added_by text, removed_at)`, row-level security on, no grants to any app role (read only through the definer functions). Rows are added and removed by the owner with a CLI (`npm run admin:operator -- add|remove <email> --operator "<name>"`, same hosted target and typed confirmation as `phone:assign`), never from the web, so a stolen web session cannot make another operator.
 - **Sign-in** is the normal JomCall sign-in (Supabase email and password, confirmed email, same `__Host-` cookies). An operator may or may not also be a workspace member; the admin does not use the workspace header.
-- **Second factor:** see question Q1.
+- **Second factor (owner, Q1, 2026-12-02): required.** `/admin` needs an authenticator-app code (Supabase TOTP). Every admin request checks the session's `aal` is `aal2`, in the JWT on the web and in `auth.sessions.aal` in `require_operator()`. An operator without a factor sees an enrol screen (QR code, then a code to confirm); one with a factor but an `aal1` session sees a code prompt. Customers are unaffected: the workspace app never asks for a code. Owner steps: switch on TOTP in the Supabase dashboard (Auth, MFA), then enrol once; both go in the pull request and the RUNBOOK. Locally `supabase/config.toml` sets `[auth.mfa.totp] enroll_enabled = true, verify_enabled = true`.
 - **Session length:** admin requests are refused when the Supabase session was created more than 12 hours ago (`OPERATOR_REAUTH`), so a forgotten laptop does not stay an operator for weeks. The JWT's `iat` resets on every refresh, so the age is read from `auth.sessions.created_at` through a narrow `security definer` function run as the migration login, the same way `app_private.auth_session_owned` reads `auth.sessions` on hosted Supabase (migration `20261114220000_hosted_auth_reads.sql`). `auth.sessions.aal` is read the same way if Q1 requires a second factor.
 
 ## 4. Data path
@@ -78,3 +78,5 @@ Two pull requests, so the first migration is read only:
 - Q4: may an operator ever see a full caller number.
 
 Answers and the build note go below once given.
+
+- Q1 (2026-12-02): option (a), TOTP required for `/admin` only (section 3).
