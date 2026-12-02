@@ -23,6 +23,7 @@ export function outcomeText(
   if (c.state === "active") return w("On the line", "Sedang dalam talian");
   const map: Record<string, [string, string]> = {
     answered: ["Answered", "Dijawab"],
+    booked: ["Booked by the agent", "Ditempah oleh ejen"],
     booking_proposed: ["Booking to confirm", "Tempahan untuk disahkan"],
     message: ["Message taken", "Mesej diambil"],
     handoff: ["Staff follow-up", "Susulan staf"],
