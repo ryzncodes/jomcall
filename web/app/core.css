@@ -3368,10 +3368,11 @@
 .knowledge-add-menu button {
   width: 100%;
   min-height: 44px;
-  padding: 0 12px;
+  padding: 10px 12px;
   border: 0;
   border-radius: 8px;
   background: none;
+  line-height: 1.35;
   color: var(--ink);
   font: inherit;
   text-align: start;

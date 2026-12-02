@@ -187,15 +187,10 @@ export function BringStage({
       <div className="setup-body">
         <p className="setup-hint setup-private setup-upload-notice" id={`${id}-notice`}>
           <Info size={16} aria-hidden="true" />
-          {importing
-            ? w(
-                "What you add here is sent to Anthropic, a company outside Malaysia, so its AI can read it. Do not add files or text with your customers' names, phone numbers or other personal details. The file itself is deleted 7 days after you add it, or now with Remove until you add the results to your agent. Prices and details read from it stay on this list until you remove them or add them.",
-                "Apa yang anda tambah di sini dihantar kepada Anthropic, sebuah syarikat di luar Malaysia, supaya AI mereka boleh membacanya. Jangan tambah fail atau teks yang mengandungi nama, nombor telefon atau butiran peribadi lain pelanggan anda. Fail itu sendiri dipadam 7 hari selepas anda menambahnya, atau sekarang dengan butang Buang sehingga anda menambah hasilnya kepada ejen. Harga dan butiran yang dibaca daripadanya kekal dalam senarai ini sehingga anda membuang atau menambahnya.",
-              )
-            : w(
-                "What you add here is sent to Anthropic, a company outside Malaysia, so its AI can read it. Do not add files or text with your customers' names, phone numbers or other personal details. The file itself is deleted 7 days after you add it, or now with Remove while setup is open. Prices and details read from it stay in your setup until you remove them.",
-                "Apa yang anda tambah di sini dihantar kepada Anthropic, sebuah syarikat di luar Malaysia, supaya AI mereka boleh membacanya. Jangan tambah fail atau teks yang mengandungi nama, nombor telefon atau butiran peribadi lain pelanggan anda. Fail itu sendiri dipadam 7 hari selepas anda menambahnya, atau sekarang dengan butang Buang semasa persediaan masih dibuka. Harga dan butiran yang dibaca daripadanya kekal dalam persediaan anda sehingga anda membuangnya.",
-              )}
+          {w(
+            "What you add here is sent to Anthropic, a company outside Malaysia, so its AI can read it. Do not add files or text with your customers' names, phone numbers or other personal details. The file itself is deleted 7 days after you add it, or now with Remove while setup is open. Prices and details read from it stay in your setup until you remove them.",
+            "Apa yang anda tambah di sini dihantar kepada Anthropic, sebuah syarikat di luar Malaysia, supaya AI mereka boleh membacanya. Jangan tambah fail atau teks yang mengandungi nama, nombor telefon atau butiran peribadi lain pelanggan anda. Fail itu sendiri dipadam 7 hari selepas anda menambahnya, atau sekarang dengan butang Buang semasa persediaan masih dibuka. Harga dan butiran yang dibaca daripadanya kekal dalam persediaan anda sehingga anda membuangnya.",
+          )}
         </p>
         <div className="setup-file-row">
           <label className="button button-dark setup-file" data-disabled={!left}>

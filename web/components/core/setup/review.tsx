@@ -236,6 +236,9 @@ export function Review({
   // button keeps its old words.
   const showPrices = liveRows(view.items).length > 0 || view.uploads.length > 0;
   const locked = busy || bulkRunning;
+  const buttonText = importing
+    ? importButtonText(summary.counts, w)
+    : applyButtonText(summary.counts, w, showPrices);
 
   // One polite line announces what changed: a file read, a row confirmed or
   // removed, a choice made.
@@ -500,6 +503,7 @@ export function Review({
             }}
           />
         )}
+        {(!importing || links) && (
         <LinksCard
           item={links}
           choice={(next) =>
@@ -507,6 +511,7 @@ export function Review({
           }
           onConfirm={() => (links ? setItemState(links.id, "confirmed") : Promise.resolve(false))}
         />
+        )}
         {facts.length > 0 && (
           <section className="setup-section" aria-labelledby="setup-facts">
             <h2 id="setup-facts">{w("Your answers", "Jawapan anda")}</h2>
@@ -661,7 +666,7 @@ export function Review({
                 disabled={locked || blocked}
                 onClick={() => settled(guard, () => void apply(true))}
               >
-                {applyButtonText(summary.counts, w, showPrices)}
+                {buttonText}
               </button>
               <button
                 type="button"
@@ -684,7 +689,7 @@ export function Review({
           >
             {busy
               ? w("Updating your draft…", "Mengemas kini draf…")
-              : applyButtonText(summary.counts, w, showPrices)}
+              : buttonText}
           </button>
           {onLeave && (
             <button
@@ -2359,4 +2364,22 @@ function PriceRow({
       )}
     </li>
   );
+}
+
+// Import mode: the button adds to the agent; there is no call to try here.
+function importButtonText(
+  c: { prices: number; answers: number },
+  w: Words,
+): string {
+  const what = [
+    c.prices
+      ? w(c.prices === 1 ? "1 price" : `${c.prices} prices`, `${c.prices} harga`)
+      : "",
+    c.answers
+      ? w(c.answers === 1 ? "1 detail" : `${c.answers} details`, `${c.answers} butiran`)
+      : "",
+  ].filter(Boolean);
+  return what.length
+    ? w(`Add ${what.join(" and ")} to your agent`, `Tambah ${what.join(" dan ")} kepada ejen`)
+    : w("Close", "Tutup");
 }
