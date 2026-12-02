@@ -23,6 +23,12 @@
 --        longer true);
 --      - a row already claimed 5 times (marked failed).
 --    For every other outbox kind it does what fail_terminal_outbox does.
+-- 4. plan_phone_numbers (new): how many phone numbers the plan in force
+--    includes, for any active member. In hosted mode the web refuses to
+--    switch a number back on beyond it (NUMBER_LIMIT), so a workspace on a
+--    one-number plan cannot hold two active numbers by switching an old one
+--    back on after the operator assigned a new one
+--    (scripts/hosted/phone-assign.ts applies the same count).
 --
 -- Re-runnable.
 
@@ -94,3 +100,11 @@ alter function app_private.requeue_lost_outbox(uuid,text) owner to jomcall_jobs;
 revoke create on schema app_private from jomcall_jobs;
 revoke all on function app_private.unsettled_outbox(text,uuid,int),app_private.fail_terminal_outbox(uuid,text),app_private.requeue_lost_outbox(uuid,text) from public;
 grant execute on function app_private.unsettled_outbox(text,uuid,int),app_private.fail_terminal_outbox(uuid,text),app_private.requeue_lost_outbox(uuid,text) to jomcall_worker;
+
+-- Owned by the migration login, as plan_has_phone_number is.
+create or replace function app_private.plan_phone_numbers(p_org uuid) returns int language plpgsql stable security definer set search_path='' as $$begin
+ if app_private.active_role(p_org) is null then raise exception 'NOT_FOUND'; end if;
+ return greatest(coalesce((app_private.plan_entitlements(p_org,now())->>'phoneNumbers')::int,0),0);
+end$$;
+revoke all on function app_private.plan_phone_numbers(uuid) from public;
+grant execute on function app_private.plan_phone_numbers(uuid) to jomcall_app;

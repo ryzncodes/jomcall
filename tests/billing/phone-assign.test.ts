@@ -7,6 +7,7 @@ import { operatorPlan } from "../../scripts/billing/plan-admin.ts";
 import { chargePlanPeriod } from "../../packages/billing/src/plans.ts";
 import { operatorAssignNumber } from "../../scripts/hosted/phone-assign-core.ts";
 import { planAssign } from "../../scripts/hosted/phone-assign.ts";
+import { phoneRoute } from "../../packages/domain/src/phone/routes.ts";
 
 // The operator's assign command (scripts/hosted/phone-assign.ts) puts a
 // bought number on a workspace only when its plan covers one more number.
@@ -130,4 +131,62 @@ test("assign command: local database only without --target; hosted needs the rel
   const hosted = planAssign([...base, "--target", "staging"], env);
   assert.deepEqual(hosted.confirm, { phrase: "staging db.staging.example.test", host: "db.staging.example.test", target: "staging" });
   assert.deepEqual((hosted.connection as { ssl?: unknown }).ssl, { rejectUnauthorized: true });
+});
+
+test("hosted app: switching an old number back on is refused beyond the plan; local mode is unchanged", async () => {
+  const { h, db, adjust, assign, close } = await setup();
+  const saved = process.env.JOMCALL_MODE;
+  const setMode = (v: string | undefined) => {
+    if (v === undefined) delete process.env.JOMCALL_MODE;
+    else process.env.JOMCALL_MODE = v;
+  };
+  // The owner's Phone numbers screen sends this PATCH to switch a number on or off.
+  const toggle = (id: string, active: boolean, who: [typeof h.alice, string] = [h.alice, h.orgA.id]) =>
+    h.sqlAsApp(who[0], who[1], async (tx, ctx) => {
+      const row = (await tx.query("select * from app.phone_number where id=$1", [id])).rows[0];
+      return phoneRoute(
+        tx,
+        ctx,
+        "PATCH",
+        `/phone-numbers/${id}`,
+        { label: row.label, locationId: row.location_id, agentId: row.agent_id, transferE164: null, active, expectedRevision: row.revision },
+        randomUUID(),
+        new URLSearchParams(),
+      );
+    });
+  const idOf = async (e164: string) => (await h.cleanup.query("select id from app.phone_number where e164=$1 and org_id=$2", [e164, h.orgA.id])).rows[0].id as string;
+  try {
+    await adjust(h.orgA.id, 6000);
+    await operatorPlan(db, h.orgA.id, "starter", "Test operator");
+    const [a, b] = [fakeNumber(), fakeNumber()];
+    assert.equal((await assign(h.orgA.id, a)).outcome, "assigned");
+    process.env.JOMCALL_MODE = "hosted";
+    await toggle(await idOf(a), false);
+    setMode(saved);
+    assert.equal((await assign(h.orgA.id, b)).outcome, "assigned");
+    process.env.JOMCALL_MODE = "hosted";
+    await assert.rejects(async () => toggle(await idOf(a), true), (e: any) => e.code === "NUMBER_LIMIT" && e.status === 409);
+    // Saving the number that is already on (a label change) is not a switch-on.
+    await toggle(await idOf(b), true);
+    await toggle(await idOf(b), false);
+    await toggle(await idOf(a), true);
+    // B has no plan: switching on its old number needs one first.
+    const c = fakeNumber();
+    const cId = (
+      await h.cleanup.query("insert into app.phone_number(org_id,location_id,agent_id,e164,active)values($1,$2,$3,$4,false)returning id", [
+        h.orgB.id,
+        h.orgB.locationId,
+        h.orgB.agentId,
+        c,
+      ])
+    ).rows[0].id as string;
+    await assert.rejects(() => toggle(cId, true, [h.bob, h.orgB.id]), (e: any) => e.code === "PLAN_REQUIRED" && e.status === 409);
+    setMode(saved);
+    await toggle(cId, true, [h.bob, h.orgB.id]);
+    await toggle(await idOf(b), true);
+    assert.equal((await h.cleanup.query("select count(*)::int n from app.phone_number where org_id=$1 and active", [h.orgA.id])).rows[0].n, 2);
+  } finally {
+    setMode(saved);
+    await close();
+  }
 });
