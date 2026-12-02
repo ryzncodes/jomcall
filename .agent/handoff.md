@@ -1,5 +1,28 @@
 # Handoff
 
+## 2026-12-02: bookings from phone calls (branch `claude/bookings-from-calls-326fc3`, pull request open, not merged)
+
+Design: `docs/superpowers/specs/2026-12-03-bookings-from-calls-design.md` (owner answers section 9, build note section 10). One migration: `20261203120000_bookings_from_calls.sql`. Nothing on hosted staging.
+
+**What changed**
+- New per-resource switch `booking_resource.agent_books` (off by default; owners and admins set it under Bookings, Manage resources). With it on, a real phone call's read-back yes confirms the booking in JomCall's own calendar at once (`app_private.agent_book_from_call`, called inside `agent_call('record')`): `source='phone_agent'`, `creator_id` null, `call_id` set, audit `booking.agent_confirmed`. The agent hears `booked`, `slot_taken` or `proposal` (withheld caller, outside hours, off-grid time, lock timeout 1.5 s, contact pending deletion: falls back to the old staff request).
+- A talked-over or cancelled turn withdraws its bookings (`booking.agent_withdrawn`); hang-up, crash and turn failure keep them. Call outcome `booked`.
+- The follow-up item for a booked proposal is created `done` with its `booking_id` (F's `follow_up_from_call_turn` replaced with its 20261202143000 body plus this case).
+- Phone prompt gets one extra rule only when a resource at the call's location has the switch on; every other prompt is byte for byte unchanged. Call summary may say "booked" only when the outcome is `booked`.
+- Web: switch and hint on the resource form; "Booked by the agent" in the day list, booking detail (with View call link) and call outcome words; EN and BM.
+- Phone only. WhatsApp agent booking is next round (owner Q1).
+
+**Verified (2026-12-02, local database and fakes only)**
+- typecheck, `test:guards` 69 of 69, `db:verify-migrations` (63 tables), build:local, build:mock, build:hosted; `tests/engine/phone-booking.test.ts` 8 of 8 (incl. two callers at once, lock fallback, barge-in); phone, booking API and call-summary tests pass.
+- Browser at 390 px, local app, made-up workspace: EN light and BM dark day-list badge, booking detail line, resource switch with hint.
+- `check:core`: see the PR body for the final count; `tests/api/agent-changes.test.ts` "the read writes nothing" failed in the full run and passes alone (it counts whole tables on the shared local database).
+
+**Not verified**
+- No real call; paid 48-case gates not re-run (their fixtures do not exercise the booked rule). The "View call" link was not seen (seeded booking has no call). The owner/admin email per agent booking (owner Q2) is session F's `agent_booked` alert and is not built here.
+
+**Next (owner)**
+- Re-run both paid 48-case gates. Then, in one sitting: apply the migration to staging before the merge, merge, rebuild the agent (engine unchanged; web deploys on merge).
+
 ## 2026-12-02: merges #94 to #101, staging migrated and rebuilt, Valkey on a volume
 
 **What changed**

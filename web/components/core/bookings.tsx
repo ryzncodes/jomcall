@@ -410,8 +410,8 @@ function ResourceForm({
             </label>
             <p className="core-hint">
               {w(
-                "After the caller says yes to the time read back to them, the booking is confirmed in your JomCall calendar at once and you get an email. When this is off, the agent leaves a request for staff to confirm.",
-                "Selepas pemanggil bersetuju dengan masa yang dibacakan semula, tempahan terus disahkan dalam kalendar JomCall anda dan anda menerima e-mel. Jika ini dimatikan, ejen meninggalkan permintaan untuk disahkan oleh staf.",
+                "After the caller says yes to the time read back to them, the booking is confirmed in your JomCall calendar at once and listed as done in To follow up. When this is off, the agent leaves a request for staff to confirm.",
+                "Selepas pemanggil bersetuju dengan masa yang dibacakan semula, tempahan terus disahkan dalam kalendar JomCall anda dan disenaraikan sebagai selesai dalam Untuk disusuli. Jika ini dimatikan, ejen meninggalkan permintaan untuk disahkan oleh staf.",
               )}
             </p>
           </>
