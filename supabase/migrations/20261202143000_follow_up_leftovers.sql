@@ -19,6 +19,11 @@
 --
 -- Every function keeps its signature, owner and grants (create or replace).
 
+-- Replacing the call-turn trigger function waits for live call turns. Give
+-- up after 5 seconds rather than queue behind a live call (and stall every
+-- query behind this one); run it again when the lines are quiet.
+set local lock_timeout='5s';
+
 -- What follow_up_close (owned by jomcall_jobs, which bypasses row-level
 -- security but needs the grant) reads of a booking.
 grant select(id,org_id,contact_id,status)on app.booking to jomcall_jobs;

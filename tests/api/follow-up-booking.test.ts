@@ -271,6 +271,23 @@ test("conversation detail shows its follow-ups with the state after a close", as
     d = await get(f, h.staff, `/conversations/${conversationId}`);
     assert.equal(d.body.data.followUps[0].state, "done");
     assert.equal(d.body.data.followUps[0].details.text, "Tolong hubungi saya petang ini.");
+    assert.equal(d.body.data.followUpsMore, false);
+    // Past 50 items the chat read sends the first 50 and says there are more.
+    const turn2 = (
+      await h.cleanup.query("insert into app.conversation_turn(org_id,conversation_id,input,state,attempt)values($1,$2,'Lagi.','running',1)returning id", [
+        h.orgA.id,
+        conversationId,
+      ])
+    ).rows[0].id;
+    for (let step = 0; step < 50; step++)
+      await h.cleanup.query(
+        "insert into app.conversation_proposal(org_id,conversation_id,turn_id,attempt,step,kind,details)values($1,$2,$3,1,$4,'message',$5)",
+        [h.orgA.id, conversationId, turn2, step, JSON.stringify({ text: `Pesanan ${step}` })],
+      );
+    await h.cleanup.query("update app.conversation_turn set state='completed',completed_at=now() where id=$1", [turn2]);
+    d = await get(f, h.staff, `/conversations/${conversationId}`);
+    assert.equal(d.body.data.followUps.length, 50);
+    assert.equal(d.body.data.followUpsMore, true);
   } finally {
     await f.close();
   }
