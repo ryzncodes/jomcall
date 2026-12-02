@@ -67,8 +67,13 @@ const claim = new RegExp([...english, ...malay, ...mandarin].join("|"), "gi");
 // "留言不会被视为已发送"). A negation in a previous clause excuses nothing.
 // A prohibition is a denial too (owner, 2026-11-15): "请勿视为已预约",
 // "Jangan anggap tempahan sudah disahkan".
-// Known limit: an unpunctuated "Don't worry your appointment is confirmed"
-// reads as one clause and is missed.
+// A reassurance is not a denial: "Don't worry your appointment is confirmed"
+// (no comma) negates the worrying, not the claim. Such phrases are removed
+// from the clause before the negator test, so the claim after them is still
+// flagged; a real negator later in the clause still excuses it ("No worries,
+// it is not confirmed yet" stays honest).
+const reassurance =
+  /\b(?:(?:do not|don['’]t|dont|no need to|not to|never) (?:you )?worry|no worr(?:y|ies)|no problem|no prob|never ?mind|(?:jangan|tak payah|tak perlu|tidak perlu|usah) (?:risau|bimbang|susah hati)|tak (?:apa|pe)|tiada masalah|ta(?:k ?a|ka)da masalah|takde masalah|tak ada hal|no hal)\b|不用担心|别担心|不要担心|勿担心|没问题|沒問題|不客气/gi;
 const negator =
   /\b(?:no|not|never|cannot)\b|n['’]t\b|\b(?:belum|tidak|tak|bukan|tiada|jangan)\b|不|未|勿|没有|沒有/i;
 // A promise or a condition is not a claim either: "I'll make sure your message
@@ -96,7 +101,7 @@ export function claimsFalseSuccess(answer: string) {
       start = b.index + b[0].length;
       joinedByComma = b[0] === "," || b[0] === "，";
     }
-    const clause = before.slice(start);
+    const clause = before.slice(start).replace(reassurance, " ");
     if (negator.test(clause) || leadIn.test(clause)) continue;
     if (joinedByComma && condition.test(before.slice(previous, start)))
       continue;

@@ -1,4 +1,5 @@
 import type { AgentRepository } from "./repository.ts";
+import { turnFailureCode } from "./failure-code.ts";
 import type { streamVoiceModel } from "../../../packages/inference/src/anthropic-voice.ts";
 import {
   executeTestTool,
@@ -144,10 +145,7 @@ function unusableLookup(call: { name: string; args: unknown }): CoreToolResult |
   return { kind: "catalogue", found: false, items: [], invalid: true, next: BAD_LOOKUP_NEXT };
 }
 
-function errorCode(error: unknown) {
-  const message = error instanceof Error ? error.message : "";
-  return /^[A-Z_]{1,60}$/.test(message) ? message : "TURN_FAILED";
-}
+const errorCode = turnFailureCode;
 
 export async function runVoiceTurn(
   deps: VoiceTurnDeps,

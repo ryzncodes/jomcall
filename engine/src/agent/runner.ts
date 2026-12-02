@@ -12,6 +12,7 @@ import {
 } from "../../../packages/inference/src/provider.ts";
 import { agentRules } from "../../../packages/domain/src/agent-test/prompt.ts";
 import { runTextBrain } from "./brain.ts";
+import { turnFailureCode } from "./failure-code.ts";
 import { inputBudget } from "../../../packages/inference/src/budget.ts";
 import {
   createEmbedder,
@@ -108,8 +109,7 @@ export class AgentRunner {
         await this.run(envelope, failAt === "before-finalize");
       } catch (e) {
         if (e instanceof Error && e.message === "INJECTED_CRASH") throw e;
-        const message = e instanceof Error ? e.message : "";
-        const code = /^[A-Z_]{1,60}$/.test(message) ? message : "TURN_FAILED";
+        const code = turnFailureCode(e);
         await this.repository.op("fail", ids.turnId, ids.operationId, null, {
           code,
         });

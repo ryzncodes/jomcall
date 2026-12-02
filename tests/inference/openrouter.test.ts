@@ -77,6 +77,10 @@ test("hosted client fails closed on invalid, truncated or refused output", async
   try {
     await assert.rejects(
       make(() => new Response("no", { status: 401 })).generate(input, signal()),
+      /HOSTED_MODEL_REQUIRED/,
+    );
+    await assert.rejects(
+      make(() => new Response("busy", { status: 503 })).generate(input, signal()),
       /MODEL_UNAVAILABLE/,
     );
   } finally {

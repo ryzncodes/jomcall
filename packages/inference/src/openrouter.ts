@@ -86,14 +86,21 @@ export function createOpenRouterClient(
         },
       );
       if (!response.ok) {
-        // Status and provider message only; never the request or the key.
+        // Status and provider message only; never the request or the key. A
+        // provider that echoes the key in its error text has it removed.
         const detail = await response.text().catch(() => "");
         console.error(
           "HOSTED_MODEL_ERROR",
           response.status,
-          detail.slice(0, 300),
+          detail.split(config.apiKey).join("[key]").slice(0, 300),
         );
-        throw Error("MODEL_UNAVAILABLE");
+        // A refused key is a configuration fault, named as the spoken path
+        // names it; anything else is the provider being unavailable.
+        throw Error(
+          response.status === 401 || response.status === 403
+            ? "HOSTED_MODEL_REQUIRED"
+            : "MODEL_UNAVAILABLE",
+        );
       }
       const output = await response.json();
       const choice = output.choices?.[0];
