@@ -22,6 +22,7 @@ import httpx
 
 from . import config
 from .audio import LeadTrimmer, trim_silence
+from .spoken import for_speech, tts_language
 
 
 class VoiceError(Exception):
@@ -73,15 +74,21 @@ class Voice:
     def _api_key(self) -> str:
         return self._key or config.env("GOOGLE_CLOUD_API_KEY")
 
-    async def speak(self, text: str) -> AsyncIterator[bytes]:
-        """One voice request. Yields PCM chunks, each a whole number of samples."""
+    async def speak(self, text: str, lang: str | None = None) -> AsyncIterator[bytes]:
+        """One voice request. Yields PCM chunks, each a whole number of samples.
+
+        `lang` is the call language (fillers.LANGUAGES). Malay and Manglish get
+        the ms-MY language code and ringgit amounts as words (see `spoken`).
+        """
+        speech: dict = {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": self.preset}}}
+        code = tts_language(lang)
+        if code:
+            speech["languageCode"] = code
         body = {
-            "contents": [{"role": "user", "parts": [{"text": text}]}],
+            "contents": [{"role": "user", "parts": [{"text": for_speech(text, lang)}]}],
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
-                "speechConfig": {
-                    "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": self.preset}}
-                },
+                "speechConfig": speech,
                 "response_format": {"audio": {"mime_type": "AUDIO_L16"}},
             },
         }
@@ -114,18 +121,20 @@ class Voice:
         if not got_audio:
             raise VoiceFailed("no_audio")
 
-    def _path(self, text: str) -> Path:
-        digest = hashlib.sha256(
-            f"{config.TTS_MODEL}\n{self.preset}\n{text}".encode()
-        ).hexdigest()[:40]
+    def _path(self, text: str, lang: str | None = None) -> Path:
+        # The language code changes the audio, so it is part of the key; lines
+        # without one keep the key they had before language codes existed.
+        code = tts_language(lang)
+        key = f"{config.TTS_MODEL}\n{self.preset}\n{text}" + (f"\n{code}" if code else "")
+        digest = hashlib.sha256(key.encode()).hexdigest()[:40]
         return self._cache_dir / self.preset / f"{digest}.pcm"
 
-    def lookup(self, text: str) -> bytes | None:
+    def lookup(self, text: str, lang: str | None = None) -> bytes | None:
         """Cache-only: audio for a fixed line if already synthesized, else None.
 
         Never makes a request, so it is safe to call in the middle of a turn.
         """
-        path = self._path(text)
+        path = self._path(text, lang)
         key = str(path)
         if key in self._memory:
             return self._memory[key]
@@ -135,9 +144,9 @@ class Voice:
             return self._memory[key]
         return None
 
-    def _store(self, text: str, audio: bytes) -> bytes:
+    def _store(self, text: str, audio: bytes, lang: str | None = None) -> bytes:
         audio = trim_silence(audio)
-        path = self._path(text)
+        path = self._path(text, lang)
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_bytes(audio)
@@ -145,30 +154,30 @@ class Voice:
         self._memory[str(path)] = audio
         return audio
 
-    async def cached(self, text: str) -> bytes:
+    async def cached(self, text: str, lang: str | None = None) -> bytes:
         """Audio for a fixed line, synthesizing it if missing (prewarm and opening)."""
-        hit = self.lookup(text)
+        hit = self.lookup(text, lang)
         if hit is not None:
             return hit
-        key = str(self._path(text))
+        key = str(self._path(text, lang))
         async with self._locks.setdefault(key, asyncio.Lock()):
-            hit = self.lookup(text)
+            hit = self.lookup(text, lang)
             if hit is not None:
                 return hit
-            audio = b"".join([chunk async for chunk in self.speak(text)])
-            return self._store(text, audio)
+            audio = b"".join([chunk async for chunk in self.speak(text, lang)])
+            return self._store(text, audio, lang)
 
-    async def opening(self, text: str) -> AsyncIterator[bytes]:
+    async def opening(self, text: str, lang: str | None = None) -> AsyncIterator[bytes]:
         """Streams the call opening; remembers it so the same text costs one request."""
-        hit = self.lookup(text)
+        hit = self.lookup(text, lang)
         if hit is not None:
             yield hit
             return
         parts: list[bytes] = []
-        async for chunk in self.speak(text):
+        async for chunk in self.speak(text, lang):
             parts.append(chunk)
             yield chunk
-        self._store(text, b"".join(parts))  # only a complete opening is kept
+        self._store(text, b"".join(parts), lang)  # only a complete opening is kept
 
 
 def _audio_of(data: str) -> bytes:

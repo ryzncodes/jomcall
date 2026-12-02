@@ -206,16 +206,16 @@ test("voice is disabled unless the provider and all LiveKit values are set", asy
   }
 });
 
-test("voice presets: an unknown name falls back to Kore, a listed one is kept", async () => {
+test("voice presets: an unknown name falls back to Gacrux, a listed one is kept", async () => {
   assert.deepEqual(
     [...VOICE_PRESETS],
-    ["Kore", "Sulafat", "Leda", "Achird", "Charon"],
+    ["Gacrux", "Kore", "Sulafat", "Leda", "Achird", "Charon"],
   );
   const nova = await voiceFixture({ voicePreference: "Nova" });
   try {
     const res = await nova.start();
-    assert.equal(res.body.data.voice, "Kore");
-    assert.equal(JSON.parse(nova.calls[0].metadata).voice, "Kore");
+    assert.equal(res.body.data.voice, "Gacrux");
+    assert.equal(JSON.parse(nova.calls[0].metadata).voice, "Gacrux");
   } finally {
     await nova.close();
   }

@@ -86,22 +86,25 @@ class FakeVoice:
         self.clip_seconds: float | None = None  # pad fixed clips to this length
         self.refuse: set[str] = set()
         self.opening_memory: set[str] = set()
+        self.langs: list[str | None] = []  # the call language passed with each request or lookup
 
-    async def speak(self, text):
+    async def speak(self, text, lang=None):
+        self.langs.append(lang)
         self.requests.append(text)
         if text in self.refuse:
             raise VoiceRefused("429")
         yield ("S:" + text).encode()
 
-    async def opening(self, text):
+    async def opening(self, text, lang=None):
         if text in self.opening_memory:
             yield ("S:" + text).encode()
             return
-        async for chunk in self.speak(text):
+        async for chunk in self.speak(text, lang):
             yield chunk
         self.opening_memory.add(text)
 
-    def lookup(self, text):
+    def lookup(self, text, lang=None):
+        self.langs.append(lang)
         self.cached_calls.append(text)
         if text in self.uncached:
             return None
@@ -984,3 +987,17 @@ async def test_the_stage_row_carries_the_language_as_an_extra_key(make):
     await settle()
     await rig.clock.advance(500)
     assert rig.stages[0]["language"] == "ms"
+
+
+async def test_requests_and_fixed_lines_carry_the_call_language(make):
+    rig = Rig([(0, STARTED), (5000, DONE)])
+    rig.call = Call(
+        session_id=SESSION, token="t", greeting="Selamat datang ke kedai kami.",
+        disclosure="Panggilan ini dijawab oleh pembantu AI dan boleh dirakam, tolong maklum.",
+        ears=rig.ears, brain=rig.brain, voice=rig.voice, clock=rig.clock, sink=rig.sink,
+        wall_ms=lambda: BASE_MS + rig.clock.now() * 1000,
+    )
+    await rig.start()
+    assert await _filler_language(rig, "Hello") == "ms"
+    await rig.finish()
+    assert rig.voice.langs and set(rig.voice.langs) == {"ms"}

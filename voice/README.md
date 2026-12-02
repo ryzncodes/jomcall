@@ -30,6 +30,7 @@ like the agent's 54633, so stop the worker before `npm run local:start` (preflig
 |---|---|---|
 | `config.py` | All timing constants and endpoints, in one place | no |
 | `fillers.py` | Fixed lines in ms/en/manglish/zh, filler-language guess | no |
+| `spoken.py` | Text handed to speech: ms-MY language code, ringgit amounts as words | no |
 | `brain_client.py` | NDJSON client for `POST /voice/turns` | no |
 | `voice_out.py` | Gemini TTS client, disk cache, `VoiceRefused` | no |
 | `call.py` | Per-call state machine (protocols for ears, brain, voice, clock, sink) | no |
@@ -53,11 +54,11 @@ like the agent's 54633, so stop the worker before `npm run local:start` (preflig
 - **Fixed lines are never synthesized during a call.** Fillers, trouble line, repeat request
   and goodbye come from the cache only (`Voice.lookup`, no request). An uncached line is
   skipped silently and counted as the call's `fixedLinesSkipped`. Fill the cache first with
-  `npm run voice:prewarm -- --preset Kore` (or `python -m jomcall_voice.prewarm --preset Kore
+  `npm run voice:prewarm -- --preset Gacrux` (or `python -m jomcall_voice.prewarm --preset Gacrux
   [--languages ms,en,manglish,zh]` inside `voice/`): at most 8 requests a minute, resumable,
   stops on a 429 and says how many lines remain. Cache: `voice/.cache/<preset>/`, gitignored.
   The call opening (greeting + disclosure) is the one line synthesized at call time; it is
-  cached by model + preset + text, so a repeat call with the same text costs no request.
+  cached by model + preset + text (+ language code for Malay and Manglish), so a repeat call with the same text costs no request.
 - **Voice picker samples.** `npm run voice:samples -- --paid` records the Agent builder's
   sample clips: one per preset (`PRESETS` in `worker.py`, kept equal to `VOICE_PRESETS` in
   `packages/contracts/src/voices.ts` by `tests/local/voice-picker.test.mjs`) per language
@@ -73,6 +74,7 @@ like the agent's 54633, so stop the worker before `npm run local:start` (preflig
 - **Barge-in** needs words: only a non-empty interim transcript while the agent is speaking
   interrupts it. Raw voice-activity detection alone does nothing, so noise or echo cannot
   abort a turn or spend one of the session's turns.
+- **Malaysian, not Indonesian, Malay (2026-12-02).** Gemini TTS reads Bahasa Melayu with an Indonesian accent unless told the language, and reads "RM25" as rupiah. For a call whose language is `ms` or `manglish`, every request sends `speechConfig.languageCode = "ms-MY"` (Malay (Malaysia), Preview in Google's Gemini-TTS list) and ringgit amounts ("RM25", "RM 1,200.50", "25 ringgit") are sent as words: Malay words for `ms`, English words for `en` and `manglish`; Mandarin is unchanged (`spoken.py`). Transcripts and cache keys keep the original text. The language code is part of the cache key, so Malay and Manglish fixed lines need a fresh `voice:prewarm`; English and Mandarin keep their old keys. The default voice is now Gacrux, the only voice that sounded Malaysian on every line in the owner's listening rounds; a business that saved another voice keeps it. A style or accent instruction in the text is read aloud by this model, so none is sent.
 - **Conversation language is sticky.** Each call has one language (`ms|en|manglish|zh`). It starts from the opening text (Malay if that shows no evidence) and changes only on a *confident* guess: CJK characters; two or more distinct marker words of one language; or one marker word and none of another in an utterance of four words or fewer. The brain's own sentences are guessed the same way, which is the strongest signal because it answers in the caller's language. Missing Malay markers never mean English, and a lone particle ("ok lah") or "okay"/"hello" is no evidence, so the language does not flip on it. Fillers, trouble line, repeat request and goodbye all use the call language at the moment they are chosen. The word lists are small and live in `fillers.py`; the per-turn stage row gains an extra `language` key (the replay tool ignores unknown keys).
 - **Disclosure** is spoken before listening starts, every call. If it cannot be
   synthesized the call ends (`opening_failed`).

@@ -1,12 +1,15 @@
 // The only spoken voices a business may pick (Google Gemini text-to-speech
-// voice names). These five passed the owner's listening test; the first is
-// the default. Anything else falls back to it.
+// voice names). These passed the owner's listening tests; the first is the
+// default. Anything else falls back to it. Gacrux was added and made the
+// default on 2026-12-02: it was the only voice that sounded Malaysian, not
+// Indonesian, on every Bahasa Melayu line in the owner's three rounds.
 //
 // Imported by the web app's voice picker, the browser voice test and the
 // phone line. The Python voice worker keeps its own copy (PRESETS in
 // voice/jomcall_voice/worker.py); tests/local/voice-picker.test.mjs keeps the
 // two equal. No server-only imports here: this file ships to the browser.
 export const VOICE_PRESETS = [
+  "Gacrux",
   "Kore",
   "Sulafat",
   "Leda",
@@ -20,6 +23,7 @@ export const DEFAULT_VOICE: VoicePreset = VOICE_PRESETS[0];
 // generation, "Voice options") and the gender Google lists for it (Cloud
 // Text-to-Speech, Gemini-TTS "Voice options"). Checked 2026-11-15.
 export const VOICE_DETAILS: Record<VoicePreset, { en: string; ms: string }> = {
+  Gacrux: { en: "Mature, female", ms: "Matang, perempuan" },
   Kore: { en: "Firm, female", ms: "Tegas, perempuan" },
   Sulafat: { en: "Warm, female", ms: "Mesra, perempuan" },
   Leda: { en: "Youthful, female", ms: "Muda, perempuan" },

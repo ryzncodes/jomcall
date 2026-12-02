@@ -110,7 +110,7 @@ async def record(
                 await clock.sleep(interval)
             voice = make_voice(preset)
             try:
-                pcm = trim_silence(b"".join([c async for c in voice.speak(SENTENCES[lang])]))
+                pcm = trim_silence(b"".join([c async for c in voice.speak(SENTENCES[lang], lang)]))
             except VoiceRefused:
                 say(f"Refused by the speech service. {len(todo) - index} clips remain; run again later.")
                 break
