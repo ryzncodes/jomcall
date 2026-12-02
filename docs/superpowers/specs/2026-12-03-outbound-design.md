@@ -1,6 +1,6 @@
 # Outbound follow-up for real workspaces: design (draft, awaiting the owner)
 
-Date: 2026-12-03. Status: **owner's answers recorded 2026-12-03 (section 6); phase 1 only.** Backlog group F, item 4. Branch `claude/follow-ups-outbound-ba97ba` (design only; items 1 to 3 ship in their own pull request).
+Date: 2026-12-03. Status: **owner's answers recorded 2026-12-03 (section 6); phase 1 built (section 7).** Backlog group F, item 4. Branch `claude/follow-ups-outbound-ba97ba` (design only; items 1 to 3 ship in their own pull request).
 
 ## 1. Where it stands
 
@@ -55,3 +55,21 @@ Answers are recorded here with their date before any code.
 - Q4 (2026-12-03, owner): **fixed quiet hours, 09:00 to 21:00 Kuala Lumpur**, for every workspace. A template due outside them waits until 09:00; staff tasks are created at any time.
 - Q5 (2026-12-03, owner): **existing WhatsApp metering.** A workflow template counts like an agent reply (`whatsapp_conversation`, the customer's 24-hour window), only on plans with the WhatsApp agent. No new price.
 - Q6 (2026-12-03, owner): **show the page, tasks only** while WhatsApp is not connected; the WhatsApp step reads as unavailable until it is.
+
+## 7. Phase 1 build (2026-12-03, builder's calls inside the owner's answers)
+
+Calls marked **B** are the builder's; the owner can change them.
+
+- **Workflows.** A workspace has callback workflows (`app.workflow`): a name, a trigger, an on/off switch, and its published revision. Owners and admins edit and publish; every member reads. A draft is edited freely; Publish freezes it as a new `app.workflow_revision` (steps and rules as JSON, never changed afterwards). Runs keep the revision they started on.
+- **Triggers** (owner Q2):
+  - *Missed call*: a real phone call to the workspace that was refused at admission, or ended before the agent answered (`answered_at` null), with a caller number. Browser test calls never count. **B:** `CALLER_LIMIT` refusals are left out (the caller already rang six times in an hour).
+  - *Open item after N hours*: an agent follow-up (call or WhatsApp, not a manual task and not a workflow task) still open N hours after it was made; N from 1 to 72 (**B**).
+- **Enrolment.** The engine looks for new trigger events every minute, only events from the last 24 hours and only after the workflow was switched on (no back-fill, **B**). One run per trigger event. **B:** a contact (or, with no contact, a caller number) is not enrolled again in the same workflow within 7 days.
+- **Steps** (owner Q1), in order, at most 6:
+  - *Wait* 5 minutes to 48 hours.
+  - *WhatsApp template*: an approved template with **no variables** (**B**: no customer data is put into a message by a workflow). Sent only when every check passes at that moment: the workspace has a connected WhatsApp number; its plan includes the WhatsApp agent (owner Q5); the contact exists, has a phone number, is not do-not-contact and not waiting for deletion, and has a recorded WhatsApp yes for the template's purpose (owner Q3; marketing templates need the marketing yes); and, when no 24-hour WhatsApp window is open for that customer, the same billing check an agent reply passes (`channel_admission`: plan, then wallet), whose refusal skips the step and sends the owners the usual refusal email. Inside 09:00 to 21:00 Kuala Lumpur only (owner Q4); due outside, it waits until the next 09:00. A failed check skips the step with its reason and the run goes on; nothing is retried. The step queues one message in the customer's WhatsApp chat (author `agent`, kind `template`); the existing WhatsApp worker sends it under the same send rules, and it is billed as `whatsapp_conversation` like an agent reply (owner Q5). A send whose outcome is unclear is never sent again.
+  - *Staff task*: a follow-up item of kind `task`, source `workflow`, with the workflow's fixed text (1 to 200 characters) and the contact or call it came from, at any hour. It shows on "To follow up" and emails owners and admins like an agent item.
+- **Stopping.** Before every step the run checks again and stops with a reason when: the source item is no longer open (`ITEM_CLOSED`, open-item trigger); a later call from the same caller was answered (`REACHED`, missed-call trigger); the customer wrote in on WhatsApp after the run started (`CUSTOMER_REPLIED`). A run also stops when its steps are done, when its workflow is switched off (runs not yet finished stop with `WORKFLOW_OFF`), or when the contact is marked do-not-contact or deleted (deletion removes the run).
+- **Screens** (owner Q6). "Callbacks" / "Panggilan balik" at `/app/outbound` in local and hosted apps: the list of workflows; one workflow's editor (name, trigger, hours, steps, Publish, on/off); its recent runs with each step's outcome. With no connected WhatsApp number the template step is shown as unavailable and cannot be added. Staff see the list and runs, read only.
+- **PDPA.** Runs and steps belong to the contact: the contact export lists them, and deleting the contact deletes them.
+- **Not built:** AI or software-placed calls, manual enrolment, conditions, template variables, a review queue (no step is ever resent, so nothing waits for review).

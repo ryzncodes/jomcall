@@ -11,6 +11,7 @@ import { commands } from "../../../packages/contracts/src/core.ts";
 import { privacyRoute } from "../../../packages/domain/src/privacy.ts";
 import "server-only";
 import { followUpRoute } from "../../../packages/domain/src/follow-up/routes.ts";
+import { workflowRoute } from "../../../packages/domain/src/workflow/routes.ts";
 import { contactsRoute } from "../../../packages/domain/src/contacts.ts";
 import { agentsRoute } from "../../../packages/domain/src/agents.ts";
 import { setupRoute } from "../../../packages/domain/src/setup/routes.ts";
@@ -277,6 +278,8 @@ async function dispatch(request: Request, deps: CoreDeps) {
           new URL(request.url).searchParams,
         );
         if (followUpResult !== undefined) return respond(followUpResult);
+        const workflowResult = await workflowRoute(tx, context, method, path, body, key);
+        if (workflowResult !== undefined) return respond(workflowResult);
         const contactResult = await contactsRoute(
           tx,
           context,

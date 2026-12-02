@@ -191,6 +191,7 @@ test("contact export lists the contact's follow-ups without staff user ids", asy
     }
     assert.equal(download.status, 200);
     assert.equal(download.body.followUps.length, 1);
+    assert.deepEqual(download.body.workflowRuns, []);
     const [f] = download.body.followUps;
     assert.deepEqual(Object.keys(f).sort(), ["closed_at", "created_at", "details", "due_at", "kind", "source", "state"]);
     assert.equal(f.kind, "message");

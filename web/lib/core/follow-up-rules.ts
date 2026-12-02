@@ -29,6 +29,7 @@ export const SOURCE_WORDS: Record<FollowUp["source"], Pair> = {
   call: ["Call", "Panggilan"],
   whatsapp: ["WhatsApp", "WhatsApp"],
   manual: ["Added by team", "Ditambah pasukan"],
+  workflow: ["Callback workflow", "Aliran panggilan balik"],
 };
 
 // A booking item closed as dismissed was declined; every other closed item

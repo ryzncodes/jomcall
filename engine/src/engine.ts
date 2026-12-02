@@ -171,6 +171,12 @@ export type ScheduledMailOptions = {
 async function queueScheduledMail(pool: pg.Pool, namespace: string) {
   await pool.query("select app_private.queue_scheduled_mail($1)", [namespace]);
 }
+// Callback workflows (outbound design, section 7): every minute the
+// database starts runs for new missed calls and long-open items, then moves
+// due runs on (waits, WhatsApp templates in send hours, staff tasks).
+async function runWorkflows(pool: pg.Pool, namespace: string) {
+  await pool.query("select app_private.workflow_tick($1)", [namespace]);
+}
 async function queuePlanNotices(pool: pg.Pool, namespace: string) {
   await pool.query("select app_private.queue_plan_notices($1)", [namespace]);
 }
@@ -195,6 +201,8 @@ export class Engine {
   private requestsDueAt: number;
   private scheduled: Required<ScheduledMailOptions>;
   private scheduledDueAt: number;
+  private workflows: Required<ScheduledMailOptions>;
+  private workflowsDueAt: number;
   private constructor(
     readonly namespace: string,
     plans: PlanChargeOptions = {},
@@ -202,6 +210,7 @@ export class Engine {
     mail?: MailSender,
     requests: PhoneRequestOptions = {},
     scheduled: ScheduledMailOptions = {},
+    workflows: ScheduledMailOptions = {},
   ) {
     validNamespace(namespace);
     this.plans = {
@@ -248,6 +257,14 @@ export class Engine {
       ...scheduled,
     };
     this.scheduledDueAt = this.scheduled.now() + this.scheduled.firstAfterMs;
+    this.workflows = {
+      firstAfterMs: 30_000,
+      everyMs: 60_000,
+      now: Date.now,
+      queue: runWorkflows,
+      ...workflows,
+    };
+    this.workflowsDueAt = this.workflows.now() + this.workflows.firstAfterMs;
     // Local mode: Mailpit on loopback. Hosted mode: SMTP with TLS, or
     // Cloudflare Email Service when JOMCALL_MAIL_PROVIDER=cloudflare.
     this.mail = mail ?? createMailSender();
@@ -272,6 +289,7 @@ export class Engine {
       mail?: MailSender;
       phoneRequests?: PhoneRequestOptions;
       scheduledMail?: ScheduledMailOptions;
+      workflows?: ScheduledMailOptions;
     } = {},
   ) {
     const e = new Engine(
@@ -281,6 +299,7 @@ export class Engine {
       options.mail,
       options.phoneRequests,
       options.scheduledMail,
+      options.workflows,
     );
     try {
       await e.boss.start();
@@ -489,6 +508,17 @@ export class Engine {
       console.error("SCHEDULED_MAIL_RUN_FAILED");
     }
   }
+  // Never throws, like the scheduled mail.
+  private async runWorkflows() {
+    const now = this.workflows.now();
+    if (now < this.workflowsDueAt) return;
+    this.workflowsDueAt = now + this.workflows.everyMs;
+    try {
+      await this.workflows.queue(this.pool, this.namespace);
+    } catch {
+      console.error("WORKFLOW_RUN_FAILED");
+    }
+  }
   async tick(failAt?: "after-enqueue" | "before-commit") {
     if (failAt && process.env.NODE_ENV !== "test") throw Error("TEST_ONLY");
     await this.chargeDuePlans();
@@ -496,6 +526,7 @@ export class Engine {
     await this.noticeBytesCeiling();
     await this.noticePhoneRequests();
     await this.queueScheduled();
+    await this.runWorkflows();
     await this.pool.query("select app_private.maintain_jobs($1)", [
       this.namespace,
     ]);
