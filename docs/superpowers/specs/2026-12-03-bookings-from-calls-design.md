@@ -1,6 +1,6 @@
 # Bookings made directly from real calls: design
 
-Date: 2026-12-03. Status: draft for owner review; open questions in section 9. Branch `claude/bookings-from-calls-326fc3` (from `main` at `ed70ca1`). Backlog group E.
+Date: 2026-12-03. Status: owner answered all three questions on 2026-12-03 (section 9); building. Branch `claude/bookings-from-calls-326fc3` (from `main` at `ed70ca1`). Backlog group E.
 
 ## 1. Why
 
@@ -120,4 +120,4 @@ Bookings are already in the contact export and are deleted with the contact. `ca
 Asked one at a time, highest impact first. The opt-in is the builder's default (per resource, off), not a question.
 - Q1. WhatsApp now or later? **Answered 2026-12-03: phone only this round; WhatsApp agent booking waits for the next round.**
 - Q2. Should an agent booking email the owner and admins? **Answered 2026-12-03: yes (option A), one email per agent booking to the owner and active admins, in the follow-up emails' no-customer-data style (kind, booking time, link). The follow-up workstream (F) builds it: a new alert reason `agent_booked`, fired when this branch's trigger inserts a `done` item with a `booking_id` and no `closed_by`, sent only while the booking is still confirmed.**
-- Q3. What the caller hears when booked.
+- Q3. What the caller hears when booked. **Answered 2026-12-03: option A, a plain confirmation ("Done, you're booked for a haircut on Friday 5 December at 3 pm."), with no reminder mention and no "the team will call you" line.**
