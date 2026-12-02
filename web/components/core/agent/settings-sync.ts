@@ -34,6 +34,9 @@ export function createSettingsSync(o: {
   onChange: () => void;
   onStatus?: (status: QueueStatus, error?: unknown) => void;
   onConflict: () => void;
+  // The error a write other than settings gets while a restore holds the
+  // page (see `queue`).
+  refused?: () => unknown;
 }) {
   let local = o.initial,
     lastValid = o.initial,
@@ -107,6 +110,21 @@ export function createSettingsSync(o: {
     },
   });
 
+  // The queue the page's views write through. While a restore holds the
+  // page every push is refused, not delayed: a write that waited would send
+  // what the view showed before the restore (a packs list, an answer) over
+  // the restored draft. The restore itself writes through the raw queue.
+  const guarded: typeof queue = {
+    ...queue,
+    push(job) {
+      if (held)
+        return Promise.reject(
+          o.refused?.() ?? new Error("RESTORE_IN_PROGRESS"),
+        );
+      return queue.push(job);
+    },
+  };
+
   // Not on the server yet: typed and waiting, or sent and failed, or not
   // sendable (an invalid field).
   const unsaved = () => dirty || !sameSettings(local, lastValid);
@@ -136,7 +154,7 @@ export function createSettingsSync(o: {
   }
 
   return {
-    queue,
+    queue: guarded,
     settings: () => local,
     invalid: () => invalid,
     dirty: () => dirty,
@@ -194,12 +212,13 @@ export function createSettingsSync(o: {
     },
     // A restore: the waiting edit lands first (no restore when it did not
     // land, so the page is never left locked behind a stopped queue), then
-    // edits are held while `run` writes, and the draft is read back.
+    // edits and other writes are held while `run` writes through the raw
+    // queue it is given, and the draft is read back.
     // "unsaved": nothing was done. "reloadFailed": restored, but the hold
     // stays until reload() succeeds. A failed `run` releases the hold and
     // rejects.
     async restore(
-      run: () => Promise<unknown>,
+      run: (raw: typeof queue) => Promise<unknown>,
     ): Promise<"unsaved" | "restored" | "reloadFailed"> {
       const before = failures;
       this.flush();
@@ -210,7 +229,7 @@ export function createSettingsSync(o: {
       if (failures !== before || queue.pending() || unsaved()) return "unsaved";
       this.hold();
       try {
-        await run();
+        await run(queue);
       } catch (e) {
         this.release();
         throw e;

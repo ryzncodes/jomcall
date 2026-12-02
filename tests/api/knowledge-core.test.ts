@@ -172,6 +172,25 @@ test("knowledge core: editing, drafts, publish freezes everything, lookup and ga
   }
 });
 
+test("the core read counts what a publish would make live", async () => {
+  const x = await setup();
+  try {
+    const core = (await x.f.req("GET", `${x.agentPath}/core`)).body.data;
+    // Two confirmed facts (both packs active); three confirmed prices, not
+    // the draft row; rules: every active pack default except the one switched
+    // off, plus the owner's own rule.
+    const { packById } = await import("../../packages/domain/src/packs/index.ts");
+    const defaults =
+      packById("every-business")!.rules.length +
+      packById("stock-price")!.rules.length -
+      1;
+    assert.deepEqual(core.live, { facts: 2, prices: 3, rules: defaults + 1 });
+    assert.equal(core.catalogue.total, 4);
+  } finally {
+    await x.f.close();
+  }
+});
+
 test("knowledge core tables are tenant isolated", async () => {
   const { f, agentPath } = await setup();
   try {

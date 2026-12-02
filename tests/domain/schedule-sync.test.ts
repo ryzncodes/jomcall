@@ -428,3 +428,136 @@ test("a branch with no hours yet: opening it and doing nothing sends nothing", a
   assert.equal(t.sent.length, 0);
   assert.equal(t.sync.revision(), 0);
 });
+
+test("a new branch copying a main branch closed every day saves 'closed every day'", async () => {
+  const t = setupFresh();
+  // The copy equals the empty default, but the owner chose it.
+  t.sync.setWeek(closedWeek, true);
+  assert.equal(t.sync.state().unsaved, true);
+  t.sync.save();
+  await t.sync.idle();
+  assert.equal(t.sent.length, 1);
+  assert.deepEqual(t.sent[0]!.body.weekdays, closedWeek);
+  assert.equal(t.sync.state().server.revision, 1);
+  assert.equal(t.sync.state().unsaved, false);
+});
+
+test("a branch with no hours yet: a touched closed week counts as unsaved until it lands", () => {
+  const t = setupFresh();
+  const on = closedWeek.map((d, i) =>
+    i === 0 ? [{ start: "09:00", end: "17:00" }] : d,
+  );
+  t.sync.setWeek(on);
+  t.sync.setWeek(closedWeek);
+  assert.equal(t.sync.state().unsaved, true);
+});
+
+test("a branch with no hours yet: nothing is sent while a time is still being typed", async () => {
+  const t = setupFresh();
+  t.sync.setWeek(
+    closedWeek.map((d, i) =>
+      i === 0
+        ? [{ start: "09:00", end: "17" }]
+        : i === 1
+          ? [{ start: "09:00", end: "17:00" }]
+          : d,
+    ),
+  );
+  t.sync.save();
+  await t.sync.idle();
+  assert.equal(t.sent.length, 0);
+  assert.equal(t.sync.state().server.revision, 0);
+  // Fixed: the whole week goes.
+  t.sync.setWeek(
+    t.sync
+      .state()
+      .weekdays.map((d, i) => (i === 0 ? [{ start: "09:00", end: "17:00" }] : d)),
+  );
+  t.sync.save();
+  await t.sync.idle();
+  assert.equal(t.sent.length, 1);
+  assert.deepEqual(t.sent[0]!.body.weekdays[0], [
+    { start: "09:00", end: "17:00" },
+  ]);
+});
+
+test("after a conflict, closed dates added here and in the other tab are both kept", async () => {
+  const theirs = start();
+  theirs.closures = [{ date: "2099-08-31", reason: "Merdeka" }];
+  theirs.revision = 4;
+  let first = true;
+  const sent: ScheduleBody[] = [];
+  const t = setup({
+    read: () => theirs,
+    send: async (body, rev) => {
+      if (first) {
+        first = false;
+        throw new Conflict();
+      }
+      sent.push(body);
+      return { ...body, revision: rev + 1 };
+    },
+  });
+  t.sync.setClosures([{ date: "2099-12-25", reason: "Krismas" }]);
+  t.sync.save();
+  await t.sync.idle();
+  assert.equal(t.events.conflicts, 1);
+  assert.deepEqual(t.sync.state().closures, [
+    { date: "2099-08-31", reason: "Merdeka" },
+    { date: "2099-12-25", reason: "Krismas" },
+  ]);
+  // Saving again sends both.
+  t.sync.save();
+  await t.sync.idle();
+  assert.equal(sent.length, 1);
+  assert.deepEqual(
+    sent[0]!.closures.map((c) => c.date),
+    ["2099-08-31", "2099-12-25"],
+  );
+});
+
+test("reload merges closed dates date by date and keeps the owner's removal", async () => {
+  const mine = start();
+  mine.closures = [
+    { date: "2099-01-01", reason: "" },
+    { date: "2099-02-01", reason: "" },
+  ];
+  const theirs = {
+    ...start(),
+    closures: [
+      { date: "2099-01-01", reason: "New year" },
+      { date: "2099-02-01", reason: "" },
+      { date: "2099-03-01", reason: "" },
+    ],
+    revision: 6,
+  };
+  const t = createScheduleSync({
+    initial: mine,
+    newKey: () => "k",
+    isConflict: () => false,
+    isLost: () => false,
+    send: async (b, r) => ({ ...b, revision: r + 1 }),
+    read: async () => theirs,
+    onChange: () => {},
+  });
+  // The owner removes 1 Jan (the other tab gave it a label meanwhile).
+  t.setClosures([{ date: "2099-02-01", reason: "" }]);
+  await t.reload();
+  assert.deepEqual(
+    t.state().closures.map((c) => c.date),
+    ["2099-02-01", "2099-03-01"],
+  );
+});
+
+test("saved is true after a save lands and false after the next change", async () => {
+  const t = setup();
+  const w = t.sync.state().weekdays.map((d) => d.map((b) => ({ ...b })));
+  w[6] = [{ start: "10:00", end: "12:00" }];
+  t.sync.setWeek(w);
+  assert.equal(t.sync.state().saved, false);
+  t.sync.save();
+  await t.sync.idle();
+  assert.equal(t.sync.state().saved, true);
+  t.sync.setClosures([{ date: "2099-05-01", reason: "" }]);
+  assert.equal(t.sync.state().saved, false);
+});

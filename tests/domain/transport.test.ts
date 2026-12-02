@@ -284,3 +284,51 @@ test("a chunk PUT passes its abort signal to the request", async () => {
   );
   assert.equal(seen, controller.signal);
 });
+
+const jsonErrorClient = (error: Record<string, unknown>) =>
+  new HttpCoreClient({
+    orgId: "org-1",
+    fetch: async (url) =>
+      String(url) === "/api/auth/csrf"
+        ? Response.json({ ok: true, data: { token: "csrf-1" } })
+        : Response.json({ ok: false, error }, { status: 409 }),
+  });
+
+test("a count beside an error code reaches the CoreError; a bad one is dropped", async () => {
+  const call = (error: Record<string, unknown>) =>
+    jsonErrorClient(error).execute("setup", { id: agent });
+  await assert.rejects(call({ code: "BOOKINGS_AFFECTED", count: 3 }), (e) => {
+    assert.ok(e instanceof CoreError);
+    assert.equal(e.count, 3);
+    return true;
+  });
+  for (const count of [-1, 1.5, "3", null])
+    await assert.rejects(call({ code: "BOOKINGS_AFFECTED", count }), (e) => {
+      assert.ok(e instanceof CoreError);
+      assert.equal(e.count, undefined);
+      return true;
+    });
+});
+
+test("the hours screen names how many appointments are in the way", () => {
+  const copy = (count?: number) =>
+    chooseCopy(
+      new CoreError("BOOKINGS_AFFECTED", 409, count),
+      "BOOKINGS_AFFECTED",
+      {},
+      "hours",
+    );
+  assert.match(copy(1)[0], /^1 appointment falls outside/);
+  assert.match(copy(1)[1], /^1 janji temu di luar/);
+  assert.match(copy(4)[0], /^4 appointments fall outside/);
+  assert.match(copy(4)[1], /^4 janji temu/);
+  // No count: the sentence without a number, as before.
+  assert.match(copy()[0], /^Some appointments fall outside/);
+  // Other screens keep their own wording, count or not.
+  assert.deepEqual(
+    chooseCopy(new CoreError("BOOKINGS_AFFECTED", 409, 2), "BOOKINGS_AFFECTED", {
+      BOOKINGS_AFFECTED: ["shared", "dikongsi"],
+    }),
+    ["shared", "dikongsi"],
+  );
+});

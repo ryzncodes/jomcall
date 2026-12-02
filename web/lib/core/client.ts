@@ -9,6 +9,8 @@ export class CoreError extends Error {
   constructor(
     readonly code: string,
     readonly status: number,
+    // A number the server named beside the code (see AppError.count).
+    readonly count?: number,
   ) {
     super(code);
   }
@@ -70,15 +72,23 @@ export class HttpCoreClient implements CoreClient {
     let value: {
       ok?: boolean;
       data?: any;
-      error?: { code?: string };
+      error?: { code?: string; count?: unknown };
     } | null;
     try {
       value = await r.json();
     } catch {
       throw new ProxyError(r.status);
     }
-    if (!r.ok || !value?.ok)
-      throw new CoreError(value?.error?.code ?? "REQUEST_FAILED", r.status);
+    if (!r.ok || !value?.ok) {
+      const count = value?.error?.count;
+      throw new CoreError(
+        value?.error?.code ?? "REQUEST_FAILED",
+        r.status,
+        typeof count === "number" && Number.isSafeInteger(count) && count >= 0
+          ? count
+          : undefined,
+      );
+    }
     return value.data;
   }
   async auth(action: string, body: unknown) {
