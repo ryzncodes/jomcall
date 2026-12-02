@@ -77,11 +77,11 @@ export function errorText(error: unknown, ms = false, context?: ErrorContext) {
     ],
     HOSTED_MODEL_REQUIRED: [
       HOSTED
-        ? "The AI model refused our key. Ask JomCall support to check it. Your question is preserved."
-        : "The hosted model key is missing or was refused. Check the agent's key and retry. Your question is preserved.",
+        ? "The AI model isn't set up correctly. Ask JomCall support to check it. Your question is preserved."
+        : "The hosted model is not set up: its key is missing or refused, or its name is wrong. Check and retry. Your question is preserved.",
       HOSTED
-        ? "Model AI menolak kunci kami. Minta sokongan JomCall menyemaknya. Soalan anda dikekalkan."
-        : "Kunci model hos tiada atau ditolak. Semak kunci ejen dan cuba lagi. Soalan anda dikekalkan.",
+        ? "Model AI belum disediakan dengan betul. Minta sokongan JomCall menyemaknya. Soalan anda dikekalkan."
+        : "Model hos belum disediakan: kuncinya tiada atau ditolak, atau namanya salah. Semak dan cuba lagi. Soalan anda dikekalkan.",
     ],
     MODEL_DISABLED: [
       HOSTED

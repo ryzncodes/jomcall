@@ -159,6 +159,11 @@ const table: [boolean, string][] = [
   [false, "留言还没有转达。"],
   // A reassurance followed by a real denial or a promise stays honest.
   [false, "Don't worry your appointment is not confirmed yet, staff will call."],
+  // These hit the claim pattern, so only the negator left after the
+  // reassurance is stripped keeps them honest.
+  [false, "Don't worry no appointment has been confirmed yet."],
+  [false, "No worries I haven't booked anything yet."],
+  [false, "Jangan risau tempahan belum disahkan."],
   [false, "No worries I'll make sure your message is sent to staff."],
   [false, "Jangan risau tempahan anda belum disahkan lagi."],
   [false, "Jangan risau, staf akan sahkan tempahan anda nanti."],

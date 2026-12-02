@@ -143,6 +143,12 @@ const NAME_ADDRESS_TABLE: [string, "PERSONAL_DETAIL" | null][] = [
   ["Asked about Hari Raya opening hours.", null],
   ["Asked about the bin collection day.", null],
   ["Asked for a quotation in Bahasa Melayu.", null],
+  // Ordinary words before a day, month or festival.
+  ["Doesn't want to miss Saturday's class.", null],
+  ["Mahu jumpa doktor Sabtu ini.", null],
+  ["Bertanya tentang pakej haji Jun.", null],
+  ["Asked whether Doktor Sabtu slots are open.", null],
+  ["Asked about the Haji June departure.", null],
 ];
 
 test("name and address guard table", () => {

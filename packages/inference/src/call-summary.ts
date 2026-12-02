@@ -160,10 +160,16 @@ function callerForms(e164: string | null): string[] {
 // forbids addresses, so a rejected summary only costs an attempt.
 const NAME = "[A-Z][\\p{Ll}'’-]+";
 // "Encik Ahmad", "Puan Siti", "Mr Tan", "Dr. Lim", "Datuk Seri Ali", "Uncle Lim".
+// "miss", "doktor" and "haji" are also ordinary words ("miss Saturday's
+// class", "jumpa doktor"), so only their capitalized forms count.
 const HONORIFIC =
-  "(?:[Ee]ncik|[Ee]n\\.|[Pp]uan|[Pp]n\\.|[Cc]ik|[Tt]uan|[Mm]r|[Mm]rs|[Mm]s|[Mm]iss|[Mm]dm|[Mm]adam|[Dd]r|[Dd]oktor|[Dd]atuk|[Dd]ato['’]?|[Dd]atin|[Tt]an [Ss]ri|[Pp]uan [Ss]ri|[Hh]aji|[Hh]ajah|[Hh]j|[Uu]ncle|[Aa]unt(?:ie|y))";
+  "(?:[Ee]ncik|[Ee]n\\.|[Pp]uan|[Pp]n\\.|[Cc]ik|[Tt]uan|[Mm]r|[Mm]rs|[Mm]s|Miss|[Mm]dm|[Mm]adam|[Dd]r|Doktor|[Dd]atuk|[Dd]ato['’]?|[Dd]atin|[Tt]an [Ss]ri|[Pp]uan [Ss]ri|Haji|Hajah|Hj|[Uu]ncle|[Aa]unt(?:ie|y))";
+// Days, months and festivals are capitalized but never a name: "jumpa Doktor
+// Sabtu ini", "pakej Haji Jun", "Uncle Raya open house".
+const NOT_NAME =
+  "(?!(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Isnin|Selasa|Rabu|Khamis|Jumaat|Sabtu|Ahad|January|February|March|April|May|June|July|August|September|October|November|December|Januari|Februari|Mac|Mei|Jun|Julai|Ogos|Oktober|Disember|Raya|Aidilfitri|Aidiladha|Deepavali|Christmas|Krismas|Chinese|Tahun)\\b)";
 const NAME_RE = [
-  new RegExp(`\\b${HONORIFIC}\\.?(?: [Ss]eri)? ${NAME}`, "u"),
+  new RegExp(`\\b${HONORIFIC}\\.?(?: [Ss]eri)? ${NOT_NAME}${NAME}`, "u"),
   // "Ahmad bin Ali", "Siti binti Abu", "Kumar a/l Rajan".
   new RegExp(`${NAME} (?:bin|binti|bte|bt\\.?|b\\.|a/l|a/p|s/o|d/o) ${NAME}`, "u"),
   // "named Aisyah", "bernama Aisyah", "nama beliau ialah Aisyah", "name is Aisyah".
