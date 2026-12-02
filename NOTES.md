@@ -208,3 +208,4 @@ Deviations from `docs/superpowers/specs/2026-11-26-call-summary-design.md`, each
 - The export's created time is written in Asia/Kuala_Lumpur (`YYYY-MM-DD HH:MM`), header `Created (Asia/Kuala_Lumpur)`; import ignores that column.
 - Only the latest merge into a contact can be undone (`MERGE_NOT_LATEST`), so merges are undone in reverse order.
 - `app_private.contact_tags_ok` stays executable by public: it is used in a check constraint, and revoking it would break contact inserts by other roles.
+- `app_private.contact_merge_tables()` (from #108) gains `workflow_run`, in the callback migration: a merge moves the absorbed contact's runs to the survivor and undo moves them back.

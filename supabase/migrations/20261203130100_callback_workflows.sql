@@ -414,3 +414,11 @@ grant execute on function app_private.workflow_create(text,text,jsonb,text),app_
  app_private.workflow_publish(uuid,int),app_private.workflow_set_enabled(uuid,boolean,int)to jomcall_app;
 grant execute on function app_private.workflow_tick(text,timestamptz,uuid[])to jomcall_worker;
 revoke create on schema app_private from jomcall_jobs;
+
+-- Contact merge (20261203110000): a contact's workflow runs follow it to
+-- the surviving contact, as its calls and follow-ups do, and go back on
+-- undo. The PDPA export lists them (workflowRuns). The function keeps its
+-- owner and grants; only the list changes.
+create or replace function app_private.contact_merge_tables()returns text[] language sql immutable set search_path='' as $$
+ select array['booking','call','consent_record','contact_note','conversation','follow_up','knowledge_gap_ask','test_session','whatsapp_usage_window','workflow_run']
+$$;

@@ -476,3 +476,31 @@ test("the PDPA contact export lists the contact's workflow runs and steps", asyn
     await f.close();
   }
 });
+
+test("a contact merge moves its workflow runs to the survivor, and undo moves them back", async () => {
+  const f = await setup({ whatsapp: false });
+  try {
+    const phone = mobile();
+    const absorbed = await f.contact(phone, null);
+    const survivor = await f.contact(mobile(), null);
+    const wf = await f.workflow("missed_call", [{ kind: "task", text: "Telefon semula." }]);
+    await f.call(phone, at(noon, -5), { contactId: absorbed });
+    await f.tick(noon);
+    const [run] = await f.runs(wf);
+    assert.equal(run.contact_id, absorbed);
+    const rev = async (id: string) => (await f.h.cleanup.query("select revision from app.contact where id=$1", [id])).rows[0].revision as number;
+    const merged = await f.req("POST", "/contacts/merge", {
+      survivorId: survivor,
+      absorbedId: absorbed,
+      survivorRevision: await rev(survivor),
+      absorbedRevision: await rev(absorbed),
+    });
+    assert.equal(merged.status, 200, JSON.stringify(merged.body));
+    assert.equal((await f.runs(wf))[0].contact_id, survivor);
+    const undo = await f.req("POST", `/contact-merges/${merged.body.data.mergeId}/undo`, { expectedRevision: await rev(survivor) });
+    assert.equal(undo.status, 200, JSON.stringify(undo.body));
+    assert.equal((await f.runs(wf))[0].contact_id, absorbed);
+  } finally {
+    await f.close();
+  }
+});
