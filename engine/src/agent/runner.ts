@@ -30,6 +30,8 @@ export class AgentRunner {
   private model?: ModelClient;
   private embedder: Embedder | null;
   private closed = false;
+  // Next time the retention sweep runs (once an hour; on the first tick).
+  private retentionAt = 0;
   private constructor(
     readonly namespace: string,
     model?: ModelClient,
@@ -68,9 +70,24 @@ export class AgentRunner {
       throw e;
     }
   }
+  // A failed sweep is logged and tried again in five minutes; it never stops
+  // a turn.
+  async sweepRetention(now = Date.now()) {
+    if (now < this.retentionAt) return;
+    try {
+      const r = await this.repository.retention();
+      this.retentionAt = now + 60 * 60 * 1000;
+      if (r.asks || r.stats)
+        console.log(`KNOWLEDGE_RETENTION asks=${r.asks} stats=${r.stats}`);
+    } catch {
+      this.retentionAt = now + 5 * 60 * 1000;
+      console.error("KNOWLEDGE_RETENTION_FAILED");
+    }
+  }
   async tick(failAt?: "after-enqueue" | "after-claim" | "before-finalize") {
     if (failAt && process.env.NODE_ENV !== "test") throw Error("TEST_ONLY");
     await this.repository.op("maintain");
+    await this.sweepRetention();
     await this.fillEmbeddings();
     const pending = await this.repository.op("pending");
     for (const t of pending) {

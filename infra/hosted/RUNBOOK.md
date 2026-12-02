@@ -643,6 +643,27 @@ Branch `feat/billing-hardening` (pull request #98). Done on hosted staging on 20
 
 [ROLLBACK] roll the engine back to the previous image; the migration can stay (the old engine only marks lost notices failed).
 
+## Step A6. Gap ask retention and the catalogue score floor, [OWNER], applies a migration; then the agent is rebuilt
+
+Migration `20261203100000_knowledge_retention.sql` (additive: two tables, three functions; `app_private.knowledge_lookup` is replaced with the same results at the default floor 0.3).
+
+1. Apply the migration before the pull request is merged: `npm run hosted:migrate`. The web on `main` does not read the new tables, so the order with Vercel's deploy does not matter; the agent built before this change keeps working on the migrated database (it never calls the sweep).
+2. Rebuild the agent on the merged `main`. It then calls `app_private.knowledge_retention()` once an hour and logs `KNOWLEDGE_RETENTION asks=<n> stats=<n>` when it deleted something (`KNOWLEDGE_RETENTION_FAILED` on a failure, retried in five minutes).
+
+Defaults (the builder's call, 2026-12-03): unanswered-question asks are kept 180 days, lookup scores 90 days, floor 0.3. Change them in the Supabase SQL editor:
+
+```sql
+update app.knowledge_setting set gap_ask_days = 180, lookup_stat_days = 90, catalogue_floor = 0.3, updated_at = now();
+```
+
+Read the score distribution (steps of 0.05, last 30 days; browser test lookups are counted too):
+
+```sql
+select * from app_private.catalogue_score_report(30);
+```
+
+Lower the floor when many lookups score just under it and the item asked for was in the price list; raise it when lookups just over it returned the wrong item. A change applies to the next lookup on every channel; no rebuild.
+
 ## Step A7. Draft weekly hours, [OWNER], applies a migration before the merge
 
 Pull request `feat/draft-schedules`. On the agent page weekly hours now wait for Publish; closed dates still go live at once.

@@ -221,6 +221,51 @@ export const moreCopy: Record<string, [string, string]> = {
     "This phone number is already in use.",
     "Nombor telefon ini sudah digunakan.",
   ],
+  // Contact fields, merge and CSV (contact fields design, 2026-12-03).
+  FIELD_LIMIT: [
+    "A workspace can have 10 fields. Archive one first.",
+    "Ruang kerja boleh ada 10 medan. Arkibkan satu dahulu.",
+  ],
+  FIELD_EXISTS: [
+    "A field with this name already exists.",
+    "Medan dengan nama ini sudah wujud.",
+  ],
+  OPTIONS_REQUIRED: [
+    "Add at least one choice.",
+    "Tambah sekurang-kurangnya satu pilihan.",
+  ],
+  INVALID_FIELD_VALUE: [
+    "One of the field values is not in the right form. Check and try again.",
+    "Salah satu nilai medan tidak dalam bentuk yang betul. Semak dan cuba lagi.",
+  ],
+  UNKNOWN_FIELD: [
+    "A field was archived or removed. Reload and try again.",
+    "Satu medan telah diarkibkan. Muat semula dan cuba lagi.",
+  ],
+  CALL_ACTIVE: [
+    "One of these contacts is on a call now. Try again when it ends.",
+    "Salah seorang kenalan ini sedang dalam panggilan. Cuba lagi selepas tamat.",
+  ],
+  PRIVACY_PENDING: [
+    "An export or deletion is being prepared for this contact. Try again when it finishes.",
+    "Eksport atau pemadaman sedang disediakan untuk kenalan ini. Cuba lagi selepas selesai.",
+  ],
+  MERGE_NOT_LATEST: [
+    "Undo the newer merge first.",
+    "Batalkan gabungan yang lebih baharu dahulu.",
+  ],
+  INVALID_MERGE: [
+    "These two contacts cannot be merged.",
+    "Dua kenalan ini tidak boleh digabungkan.",
+  ],
+  PREVIEW_REQUIRED: [
+    "Check the file before importing.",
+    "Semak fail sebelum mengimport.",
+  ],
+  PREVIEW_STALE: [
+    "The file changed after it was checked. Check it again.",
+    "Fail berubah selepas disemak. Semak semula.",
+  ],
   CONTACT_DELETION_PENDING: [
     "This contact is being deleted, so it cannot be booked.",
     "Kenalan ini sedang dipadam, jadi tidak boleh ditempah.",
