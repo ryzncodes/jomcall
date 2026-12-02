@@ -320,7 +320,7 @@ export function FollowUpInline({
       {more && (
         <p className="core-hint">
           {w("Only the first 50 items are shown here. ", "Hanya 50 item pertama dipaparkan di sini. ")}
-          <a href={href("/app/follow-ups")}>{w("See all in To follow up", "Lihat semua dalam Untuk disusuli")}</a>
+          <a className="follow-up-link" href={href("/app/follow-ups")}>{w("See all in To follow up", "Lihat semua dalam Untuk disusuli")}</a>
         </p>
       )}
       <UndoToast
