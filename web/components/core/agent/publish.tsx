@@ -178,7 +178,7 @@ export function Publish() {
       </p>
       <div role="alert">
         {problem ? (
-          <p className="agent-field-error">{errorText(problem, ms)}</p>
+          <p className="agent-field-error">{errorText(problem, ms, "publish")}</p>
         ) : null}
       </div>
       {readError ? (

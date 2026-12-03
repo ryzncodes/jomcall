@@ -33,10 +33,39 @@ export const followUpAssign = z
   })
   .strict();
 
+// Add a follow-up by hand (follow-up extras design, E1). Staff may assign
+// only themselves; the database enforces it.
+export const followUpCreate = z
+  .object({
+    text: z.string().trim().min(1).max(500),
+    contactId: uuid.nullable().default(null),
+    dueAt: instant.nullable().default(null),
+    assigneeUserId: uuid.nullable().default(null),
+  })
+  .strict();
+
+// Which emails a member gets (E4). Each member reads and saves their own.
+export const notificationSwitches = z
+  .object({
+    newItems: z.boolean(),
+    assigned: z.boolean(),
+    overdue: z.boolean(),
+    morning: z.boolean(),
+    weekly: z.boolean(),
+  })
+  .strict();
+export const notificationSave = notificationSwitches
+  .extend({ expectedRevision: z.number().int().min(0) })
+  .strict();
+export type NotificationSettings = z.infer<typeof notificationSwitches> & {
+  // 0 until the member first saves (the defaults apply).
+  revision: number;
+};
+
 export type FollowUp = {
   id: string;
-  kind: "booking" | "message" | "handoff";
-  source: "call" | "whatsapp";
+  kind: "booking" | "message" | "handoff" | "task";
+  source: "call" | "whatsapp" | "manual";
   details: Record<string, unknown>;
   state: "open" | "done" | "dismissed";
   revision: number;
@@ -45,6 +74,8 @@ export type FollowUp = {
   closed_at: string | null;
   closed_by: string | null;
   assignee: { userId: string; name: string } | null;
+  // Who added a manual item (shown by email, as the assignee is).
+  created_by: { userId: string; name: string } | null;
   booking_id: string | null;
   // The linked booking's start while it is confirmed (reopen cancels it).
   booking_start_at: string | null;

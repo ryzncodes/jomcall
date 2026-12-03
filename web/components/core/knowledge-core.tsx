@@ -59,6 +59,12 @@ export function parseRows(text: string) {
 }
 
 type Section = "packs" | "facts" | "rules" | "catalogue";
+// The agent page's list mode (2026-12-03): chips, search and the Add menu.
+export type Filter = "all" | "facts" | "prices" | "rules" | "notes";
+export type Adding = "fact" | "rule" | "prices" | null;
+type ListMode = { query: string; adding: Adding; onDone: () => void };
+const matches = (needle: string, ...texts: (string | null | undefined)[]) =>
+  !needle || texts.some((t) => (t ?? "").toLowerCase().includes(needle));
 const ALL: Section[] = ["packs", "facts", "rules", "catalogue"];
 // The agent page's save queue: every write that checks the agent revision
 // goes through it, so it is sent in order with the revision the queue holds.
@@ -78,13 +84,17 @@ export function KnowledgeCoreEditor({
   queue,
   sections = ALL,
   reloadKey = 0,
+  list,
 }: {
   agentId: string;
   queue: WriteQueue;
   // Which parts to show (default all). A part left out is not read either.
   sections?: Section[];
   // Changes when the page read the agent again (after a conflict).
-  reloadKey?: number;
+  reloadKey?: number | string;
+  // List mode: rows filtered by the search text, and each add form shown
+  // only when the Add menu picked it.
+  list?: ListMode;
 }) {
   const { client } = useCore(),
     w = useWords(),
@@ -124,6 +134,21 @@ export function KnowledgeCoreEditor({
   const factFor = (packId: string, key: string): KnowledgeFact | undefined =>
     data?.facts.find((f) => f.pack_id === packId && f.field_key === key);
   const busy = a.busy;
+  const needle = (list?.query ?? "").trim().toLowerCase();
+  const addForm = (what: Exclude<Adding, null>) => !list || list.adding === what;
+  // The add form closes after a stored write in list mode.
+  const added = (ok: boolean) => {
+    if (ok) list?.onDone();
+    return ok;
+  };
+  const cancel = list && (
+    <button type="button" className="button secondary-button" onClick={list.onDone}>
+      {w("Cancel", "Batal")}
+    </button>
+  );
+  const none = needle && (
+    <p className="core-hint">{w("Nothing matches your search here.", "Tiada yang sepadan di sini.")}</p>
+  );
 
   if (core.error) return <Notice error={core.error} />;
   if (!data || !packs.data) return <p role="status">{w("Loading knowledge…", "Memuatkan pengetahuan…")}</p>;
@@ -177,8 +202,16 @@ export function KnowledgeCoreEditor({
         <h3 id="kc-facts">{w("Business facts (always known)", "Fakta perniagaan (sentiasa diketahui)")}</h3>
         {packs.data
           .filter((p) => (data.packs.includes(p.id) || p.id === "every-business") && p.facts.length)
+          .map((p) => ({
+            ...p,
+            facts: p.facts.filter((f) => {
+              const saved = factFor(p.id, f.key);
+              return matches(needle, f.label.en, f.label.ms, saved && valueText(saved.value));
+            }),
+          }))
+          .filter((p) => p.facts.length)
           .map((p) => (
-            <details key={p.id} className="core-record" open={p.id !== "every-business"}>
+            <details key={p.id} className="core-record" open={!!needle || p.id !== "every-business"}>
               <summary>{w(p.name.en, p.name.ms)}</summary>
               {p.facts.map((f) => {
                 const saved = factFor(p.id, f.key);
@@ -219,8 +252,12 @@ export function KnowledgeCoreEditor({
               })}
             </details>
           ))}
+        {needle &&
+          !data.facts.some((f) => matches(needle, f.title, valueText(f.value))) &&
+          !packs.data.some((p) => p.facts.some((f) => matches(needle, f.label.en, f.label.ms))) &&
+          none}
         {data.facts
-          .filter((f) => !f.pack_id)
+          .filter((f) => !f.pack_id && matches(needle, f.title, valueText(f.value)))
           .map((f) => (
             <article key={f.id} className="core-record">
               <h4>
@@ -235,6 +272,7 @@ export function KnowledgeCoreEditor({
               </button>
             </article>
           ))}
+        {addForm("fact") && (
         <form
           className="core-form"
           onSubmit={(e) => {
@@ -246,19 +284,24 @@ export function KnowledgeCoreEditor({
                 value: fact.value,
                 language: "mixed",
               }),
-            ).then((ok) => ok && setFact({ title: "", value: "" }));
+            ).then((ok) => ok && added(true) && setFact({ title: "", value: "" }));
           }}
         >
-          <Field label={w("Other fact: title", "Fakta lain: tajuk")}>
-            <input maxLength={200} value={fact.title} disabled={busy} onChange={(e) => setFact({ ...fact, title: e.target.value })} />
+          {list && <h4>{w("Add a fact", "Tambah fakta")}</h4>}
+          <Field label={list ? w("Title", "Tajuk") : w("Other fact: title", "Fakta lain: tajuk")}>
+            <input autoFocus={!!list} maxLength={200} value={fact.title} disabled={busy} onChange={(e) => setFact({ ...fact, title: e.target.value })} />
           </Field>
           <Field label={w("Fact", "Fakta")}>
             <textarea rows={2} maxLength={3800} value={fact.value} disabled={busy} onChange={(e) => setFact({ ...fact, value: e.target.value })} />
           </Field>
-          <button className="button secondary-button" disabled={busy || !fact.title.trim() || !fact.value.trim()}>
-            {w("Add fact", "Tambah fakta")}
-          </button>
+          <div className="core-actions">
+            <button className="button secondary-button" disabled={busy || !fact.title.trim() || !fact.value.trim()}>
+              {w("Add fact", "Tambah fakta")}
+            </button>
+            {cancel}
+          </div>
         </form>
+        )}
       </section>
       )}
 
@@ -275,6 +318,7 @@ export function KnowledgeCoreEditor({
           .flatMap((p) =>
             p.rules.map((r) => {
               const o = data.rules.find((x) => x.pack_id === p.id && x.pack_rule_id === r.id);
+              if (!matches(needle, o?.text, r.text.en, r.text.ms, ...kindWords[r.kind as Kind])) return null;
               const id = `${p.id}.${r.id}`;
               const on = o ? o.enabled : true;
               const text = edits[id] ?? (o ? o.text : r.text.en);
@@ -319,7 +363,7 @@ export function KnowledgeCoreEditor({
             }),
           )}
         {data.rules
-          .filter((r) => !r.pack_id)
+          .filter((r) => !r.pack_id && matches(needle, r.text, ...kindWords[r.kind as Kind]))
           .map((r) => (
             <article key={r.id} className="core-record">
               <h4>{w(...kindWords[r.kind as Kind])}</h4>
@@ -329,15 +373,17 @@ export function KnowledgeCoreEditor({
               </button>
             </article>
           ))}
+        {addForm("rule") && (
         <form
           className="core-form"
           onSubmit={(e) => {
             e.preventDefault();
             exec((call) =>
               call("saveRule", { agentId, kind: rule.kind, text: rule.text, enabled: true }),
-            ).then((ok) => ok && setRule({ ...rule, text: "" }));
+            ).then((ok) => ok && added(true) && setRule({ ...rule, text: "" }));
           }}
         >
+          {list && <h4>{w("Add a rule", "Tambah peraturan")}</h4>}
           <Field label={w("Your rule: when", "Peraturan anda: bila")}>
             <Picker
               value={rule.kind}
@@ -349,10 +395,14 @@ export function KnowledgeCoreEditor({
           <Field label={w("Rule", "Peraturan")}>
             <textarea rows={2} maxLength={1000} value={rule.text} disabled={busy} onChange={(e) => setRule({ ...rule, text: e.target.value })} />
           </Field>
-          <button className="button secondary-button" disabled={busy || !rule.text.trim()}>
-            {w("Add rule", "Tambah peraturan")}
-          </button>
+          <div className="core-actions">
+            <button className="button secondary-button" disabled={busy || !rule.text.trim()}>
+              {w("Add rule", "Tambah peraturan")}
+            </button>
+            {cancel}
+          </div>
         </form>
+        )}
       </section>
       )}
 
@@ -365,6 +415,9 @@ export function KnowledgeCoreEditor({
             `${data.catalogue.total} baris, ${data.catalogue.drafts} menunggu semakan anda. Draf tidak sampai kepada ejen.`,
           )}
         </p>
+        {addForm("prices") && (
+        <>
+        {list && <h4>{w("Add prices", "Tambah harga")}</h4>}
         <Field
           label={w("Paste rows", "Tampal baris")}
           hint={w(
@@ -373,6 +426,7 @@ export function KnowledgeCoreEditor({
           )}
         >
           <textarea
+            autoFocus={!!list}
             rows={4}
             value={paste}
             disabled={busy}
@@ -403,11 +457,16 @@ export function KnowledgeCoreEditor({
                   ...(data.packs[0] ? { packId: data.packs[0] } : {}),
                   rows: parsed.rows.map((r) => ({ ...r, attributes: {}, language: "mixed" as const })),
                 }),
-              ).then((ok) => ok && setPaste(""));
+              ).then((ok) => ok && added(true) && setPaste(""));
             }}
           >
             {w("Add as drafts", "Tambah sebagai draf")}
           </button>
+          {cancel}
+        </div>
+        </>
+        )}
+        <div className="core-actions">
           {data.catalogue.drafts > 0 && (
             <button
               className="button button-dark"
@@ -418,8 +477,12 @@ export function KnowledgeCoreEditor({
             </button>
           )}
         </div>
+        {needle && !data.catalogue.rows.some((r) => matches(needle, r.item, r.stock_note)) && none}
         <ul className="core-list">
-          {data.catalogue.rows.slice(0, 100).map((r) => (
+          {data.catalogue.rows
+            .filter((r) => matches(needle, r.item, r.stock_note))
+            .slice(0, 100)
+            .map((r) => (
             <li key={r.id}>
               <span>
                 {r.item}

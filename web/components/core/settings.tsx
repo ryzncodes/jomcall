@@ -16,6 +16,7 @@ import {
   Loading,
 } from "./state";
 import { JobRow } from "./contacts";
+import { NotificationSettings } from "./notification-settings";
 export function LocalSettings() {
   const w = useWords(),
     { client, workspace, session, switchWorkspace } = useCore(),
@@ -24,6 +25,10 @@ export function LocalSettings() {
   const [tab, setTab] = useState("business"),
     [revision, setRevision] = useState(workspace.workspace.revision);
   const manager = workspace.role !== "staff";
+  // #notifications (the link in follow-up emails) opens that tab.
+  useEffect(() => {
+    if (window.location.hash === "#notifications") setTab("notifications");
+  }, []);
   return (
     <>
       <Heading
@@ -60,7 +65,7 @@ export function LocalSettings() {
       </div>
       <Notice {...a} />
       <div className="builder-tabs">
-        {["business", "team", "privacy", "audit"].map((key, i) => (
+        {["business", "team", "notifications", "privacy", "audit"].map((key, i) => (
           <button
             key={key}
             onClick={() => setTab(key)}
@@ -70,6 +75,7 @@ export function LocalSettings() {
               [
                 w("Business", "Perniagaan"),
                 w("Team & access", "Pasukan & akses"),
+                w("Email notifications", "Pemberitahuan e-mel"),
                 w("Privacy requests", "Permintaan privasi"),
                 w("Audit history", "Sejarah audit"),
               ][i]
@@ -167,6 +173,8 @@ export function LocalSettings() {
         </div>
       ) : tab === "team" ? (
         <Team />
+      ) : tab === "notifications" ? (
+        <NotificationSettings />
       ) : !manager ? (
         <p>
           {w(

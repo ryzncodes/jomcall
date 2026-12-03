@@ -108,7 +108,7 @@ export async function startSession(
             )
           ).rows,
           ...(await freezeCore(tx, ctx.orgId, agent.id)),
-          hours: await loadHours(tx, ctx.orgId),
+          hours: await loadHours(tx, ctx.orgId, { draft: true }),
         };
       } else {
         const version = (
