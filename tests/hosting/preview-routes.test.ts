@@ -4,7 +4,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 
-for (const page of ["docs", "admin", "self-host", "app/integrations"]) {
+// /admin is the real hosted admin for operators (tests/hosting/platform-admin.test.ts).
+for (const page of ["docs", "self-host", "app/integrations"]) {
   test(`/${page} is not found on the hosted site`, () => {
     const src = readFileSync(`web/app/${page}/page.tsx`, "utf8");
     assert.match(src, /import \{ notFound \} from "next\/navigation";/);

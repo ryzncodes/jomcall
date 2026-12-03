@@ -17,6 +17,7 @@ import {
   serviceSecret,
   setupReader,
   signupAllow,
+  operatorAllow,
   supabaseUrl,
   turnstileSettings,
   voiceListen,
@@ -261,6 +262,14 @@ export const SETTINGS: Setting[] = [
     required: false,
     description:
       "Optional sign-up allow-list: comma-separated name@example.com or @example.com; empty leaves sign-up open; invited addresses may still sign up",
+  },
+  {
+    name: "JOMCALL_OPERATOR_ALLOW",
+    services: ["web"],
+    secret: false,
+    required: false,
+    description:
+      "Optional hosted admin (/admin) allow-list: comma-separated exact addresses of platform operators; empty means nobody can open /admin; each must also be added with npm run admin:operator",
   },
   // --- Payments (Curlec chosen 2026-11-14; leave JOMCALL_PAYMENT_PROVIDER empty until approved) ---
   {
@@ -730,6 +739,7 @@ export function readiness(service: Service, env: Env): Finding[] {
   if (service === "web") {
     check("TURNSTILE_SITE_KEY", () => turnstileSettings(hostedEnv));
     check("JOMCALL_SIGNUP_ALLOW", () => signupAllow(hostedEnv));
+    check("JOMCALL_OPERATOR_ALLOW", () => operatorAllow(hostedEnv));
     curlecFindings(env, missing, findings);
     check("APP_ORIGIN", () => appOrigin(hostedEnv));
     check("SUPABASE_URL", () => supabaseUrl(hostedEnv));
