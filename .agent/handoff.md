@@ -1,5 +1,32 @@
 # Handoff
 
+## 2026-12-03: follow-up extras (branch `claude/follow-ups-outbound-ba97ba`, pull request #110, not merged)
+
+Design: `docs/superpowers/specs/2026-12-03-follow-up-extras-design.md` (decisions E1-E6 are the builder's calls, for the owner to read). One migration: `20261203160000_follow_up_extras.sql`. Outbound design (item 4, owner's answers recorded, nothing built yet): `docs/superpowers/specs/2026-12-03-outbound-design.md`.
+
+**What changed**
+- Manual follow-ups: "Add follow-up" on `/app/follow-ups` (text, assignee, due time; no contact picker yet). Source `manual`, kind `task`; staff may assign only themselves. No new-item email; the assignee gets the assigned email when someone else adds it for them. Web command `createFollowUp` (`POST /follow-ups`), SQL `app_private.follow_up_create`.
+- Overdue reminders: one email per item revision once its due time passes, only 08:00-20:00 Kuala Lumpur and up to 24 hours late, to the assignee (or owners and admins when unassigned).
+- Morning summary (08:00-11:00 KL, off by default, only when items are open) and weekly report (Monday 08:00-12:00 KL, owners and admins, workspaces with a phone number, a connected WhatsApp number or an answered call that week): counts only, English then BM. Queued by `app_private.queue_scheduled_mail` every five minutes from the engine; sent through the outbox as `member.digest` (`engine/src/member-digest.ts`).
+- Per-member email switches on Settings, Email notifications (`app.member_notification`; commands `notificationSettings`, `saveNotificationSettings`). Staff see three switches; owners and admins five.
+- Agent-booking email (owner decision 2026-12-03, agreed with the bookings-from-calls session): when a call's follow-up is made done with a confirmed booking and no closer (inserted so, or an open item moved to done), owners and admins with the new-item switch on get one email (alert reason `agent_booked`, trigger `follow_up_alert_agent_booked`), sent only while the booking is still confirmed; it names the appointment's Kuala Lumpur time and links the item, nothing else. Nothing creates such items until the bookings-from-calls migration (`20261203120000_*`) lands. A link to a done item now opens the Done tab with it marked (was "already closed").
+- Backlog item 2 (sidebar count, 50-item lists, Undo wording) was already fixed on `main` by #101; no change.
+
+**Verified (2026-12-03, local database, local mail catcher and fakes only)**
+- `npm run typecheck`, `npm run test:guards` 69 of 69, `npm run check:core` 1514 of 1514, `npm run db:verify-migrations` (65 tables with row-level security), `build:local`, `build:mock`, `build:hosted` (test origins).
+- Mailpit: the assigned, overdue, morning and weekly emails, with no customer name, number or text.
+- Browser, local app at 390 px with a made-up workspace: owner list with manual items and an overdue line, the Add form (item added with "Due tomorrow"), Settings, Email notifications saved and stored; Bahasa Melayu with dark theme on both pages; staff account (assignee "Me / Nobody", "Added by <owner email>", three switches).
+
+**Not verified**
+- Nothing on hosted staging; no real email service; no person has used it.
+- The weekly "booking requests" figure counts agent booking items only; whether calls will make bookings directly is open with the bookings session.
+
+**Deploy order**
+- Apply `20261203160000_follow_up_extras.sql` to the hosted database, then rebuild the engine (an older engine does not know `member.digest` and fails those jobs), then merge so Vercel deploys the web. No agent or voice rebuild.
+
+**Next**
+- Owner reads E1-E6; outbound phase 1 (callback workflows) per the owner's answers in the outbound design, in its own pull request.
+
 ## 2026-12-02: contact fields, duplicates and merge, CSV import and export (branch `claude/contacts-crm-5bd144`, not merged)
 
 Backlog group D, items CRM 6 and CRM 7 (CRM 10, AI field filling, skipped by owner decision). Design with the owner's four answers: `docs/superpowers/specs/2026-12-03-contact-fields-design.md`. One migration: `supabase/migrations/20261203110000_contact_fields.sql`.
@@ -13,7 +40,7 @@ Backlog group D, items CRM 6 and CRM 7 (CRM 10, AI field filling, skipped by own
 - PDPA: the contact export carries custom field labels, merged contacts and merge records; deletion cascades to them. A guard test fails when a new `contact_id` column is not handled by merge.
 
 **Verified (2026-12-02, local database only)**
-- `npm run typecheck`; `npm run test:guards` 69 of 69; `tests/api/contact-crm.test.ts` 5 of 5; `npm run check:core` 1504 of 1506 (one: OpenAPI not regenerated, fixed after with `npm run contracts:generate` and `tests/domain/contracts.test.ts` 1 of 1; the other, `tests/db/follow-up-alerts.test.ts` "payload", fails on the shared local database because the follow-ups session applied `20261203130000_follow_up_extras.sql` there, which adds `dueAt`; not this branch); `npm run db:verify-migrations` (66 tables with row-level security); `npm run build:local`, `npm run build:mock` and `npm run build:hosted` (test `APP_ORIGIN` and `SUPABASE_URL`).
+- `npm run typecheck`; `npm run test:guards` 69 of 69; `tests/api/contact-crm.test.ts` 5 of 5; `npm run check:core` 1504 of 1506 (one: OpenAPI not regenerated, fixed after with `npm run contracts:generate` and `tests/domain/contracts.test.ts` 1 of 1; the other, `tests/db/follow-up-alerts.test.ts` "payload", fails on the shared local database because the follow-ups session applied `20261203160000_follow_up_extras.sql` there, which adds `dueAt`; not this branch); `npm run db:verify-migrations` (66 tables with row-level security); `npm run build:local`, `npm run build:mock` and `npm run build:hosted` (test `APP_ORIGIN` and `SUPABASE_URL`).
 - Browser check in the local app at 390 px with a made-up workspace and owner: custom field added, CSV import (3 added, 2 problem rows), new contact with the same phone showing the warning and the suggestion, merge (empty fields filled, note added), undo merge (values put back, note added), Bahasa Melayu with dark theme on the list and contact panel, no horizontal scroll, and the export response read in the page (no file saved).
 
 **Not verified**
