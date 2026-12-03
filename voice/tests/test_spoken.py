@@ -46,3 +46,36 @@ def test_for_speech(text, lang, out):
 ])
 def test_tts_language(lang, code):
     assert spoken.tts_language(lang) == code
+
+
+# --- written formatting never reaches the voice -----------------------------
+
+def test_list_and_emphasis_marks_from_a_real_answer_are_dropped():
+    text = (
+        "Harga satu kali untuk website bermula dari:\n- *Landing page*: dari RM1,500."
+        " - *Website penuh*: sehingga RM3,000. Nak saya tinggalkan mesej?"
+    )
+    out = spoken.plain(text)
+    assert "*" not in out and "\n" not in out and " - " not in out
+    assert out == (
+        "Harga satu kali untuk website bermula dari: Landing page: dari RM1,500."
+        " Website penuh: sehingga RM3,000. Nak saya tinggalkan mesej?"
+    )
+
+
+def test_numbered_lists_headings_and_backticks_are_dropped():
+    assert spoken.plain("## Waktu\n1. Isnin\n2) Selasa `pagi`") == "Waktu Isnin Selasa pagi"
+
+
+def test_hyphens_inside_words_and_ranges_stay():
+    assert spoken.plain("Siap dalam 1-2 hari, hantar e-mel.") == "Siap dalam 1-2 hari, hantar e-mel."
+    assert spoken.plain("Suhu -5 darjah.") == "Suhu -5 darjah."
+
+
+def test_snake_case_words_keep_their_underscores():
+    assert spoken.plain("Kod promo_raya aktif, _penting_.") == "Kod promo_raya aktif, penting."
+
+
+def test_for_speech_strips_formatting_in_every_language():
+    assert spoken.for_speech("- *RM25*", "ms") == "dua puluh lima ringgit"
+    assert spoken.for_speech("**好的**\n- 明天", "zh") == "好的 明天"
