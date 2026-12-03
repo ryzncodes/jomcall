@@ -287,8 +287,18 @@ export type Audit = {
 };
 export type Schedule = Omit<
   z.infer<typeof scheduleInput>,
-  "expectedRevision"
-> & { revision: number };
+  "expectedRevision" | "target"
+> & {
+  revision: number;
+  // Owners and admins: `weekdays` is the draft week when one is waiting for
+  // Publish (`pending`), and `liveWeekdays` is what bookings use now. Staff
+  // get the live week only, without these fields.
+  pending?: boolean;
+  liveWeekdays?: z.infer<typeof scheduleInput>["weekdays"];
+  // After a draft save: confirmed future bookings the draft week would leave
+  // outside opening hours (Publish refuses while any remain).
+  draftAffected?: number;
+};
 const empty = z.object({}).strict(),
   id = z.object({ id: uuid }).strict(),
   revision = { expectedRevision: z.number().int().positive() },

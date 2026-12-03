@@ -28003,6 +28003,13 @@
                       ],
                       "additionalProperties": false
                     }
+                  },
+                  "target": {
+                    "type": "string",
+                    "enum": [
+                      "live",
+                      "draft"
+                    ]
                   }
                 },
                 "required": [

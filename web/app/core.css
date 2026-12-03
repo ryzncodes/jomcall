@@ -3379,6 +3379,12 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.agent-hours-rules {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-inline-start: 18px;
+}
 
 /* Compare two agent versions (More, Past versions). */
 .agent-compare {

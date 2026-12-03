@@ -62,6 +62,9 @@ export const scheduleInput = z
       )
       .max(366)
       .refine((xs) => new Set(xs.map((x) => x.date)).size === xs.length),
+    // "draft" (the agent page): weekly hours wait for Publish, closed dates
+    // go live. "live" (default): both go live and any draft is dropped.
+    target: z.enum(["live", "draft"]).optional(),
   })
   .strict();
 export const knowledgeInput = z

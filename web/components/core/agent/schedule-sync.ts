@@ -23,8 +23,14 @@ export type ScheduleData = {
   weekdays: Interval[][];
   closures: Closure[];
   revision: number;
+  // From the server, for owners and admins: a draft week waits for Publish;
+  // the live week bookings use now; after a save, bookings the draft would
+  // leave outside hours.
+  pending?: boolean;
+  liveWeekdays?: Interval[][];
+  draftAffected?: number;
 };
-export type ScheduleBody = Omit<ScheduleData, "revision">;
+export type ScheduleBody = Pick<ScheduleData, "timezone" | "weekdays" | "closures">;
 
 const copyWeek = (w: Interval[][]) =>
   w.map((d) => d.map((b) => ({ start: b.start, end: b.end })));
