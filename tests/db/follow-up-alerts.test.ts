@@ -194,7 +194,7 @@ test("payload", async () => {
     const op = (await h.cleanup.query("select operation_id from app.outbox where id=$1", [outboxId])).rows[0].operation_id;
     const p = await payload(s, outboxId);
     assert.ok(p);
-    assert.deepEqual(Object.keys(p).sort(), ["createdAt", "email", "followUpId", "kind", "operationId", "orgId", "reason", "source"]);
+    assert.deepEqual(Object.keys(p).sort(), ["bookingStartAt", "createdAt", "dueAt", "email", "followUpId", "kind", "operationId", "orgId", "reason", "source"]);
     // The workspace id, so the email link opens the item in its own workspace.
     assert.equal(p.orgId, h.orgA.id);
     assert.equal(p.email, h.alice.confirmedEmail);

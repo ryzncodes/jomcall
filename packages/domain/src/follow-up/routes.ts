@@ -10,12 +10,16 @@ import {
   followUpReopen,
   followUpAssign,
   followUpConfirmBooking,
+  followUpCreate,
+  notificationSave,
+  type NotificationSettings,
   type FollowUp,
   type FollowUpPage,
   type FollowUpCount,
 } from "../../../contracts/src/follow-up.ts";
 import { command, audit } from "../../../db/src/receipts.ts";
 import { cancelFollowUpBooking, confirmFollowUpBooking } from "./booking.ts";
+import { namespace } from "../authorization.ts";
 
 const PAGE = 50;
 
@@ -28,11 +32,13 @@ const SELECT = `select f.id,f.kind,f.source,f.details,f.state,f.revision,f.creat
   f.booking_id,case when b.status='confirmed' and b.contact_id=f.contact_id then b.start_at end as booking_start_at,
   f.call_id,f.conversation_id,
   case when wm.user_id is not null then jsonb_build_object('userId',wm.user_id,'name',wm.email) end as assignee,
+  case when cm.user_id is not null then jsonb_build_object('userId',cm.user_id,'name',cm.email) end as created_by,
   case when c.id is not null then jsonb_build_object('id',c.id,'name',c.name,'phone',c.phone_e164) end as contact
  from app.follow_up f
  left join app.contact c on c.org_id=f.org_id and c.id=f.contact_id
  left join app.booking b on b.org_id=f.org_id and b.id=f.booking_id
  left join app_private.workspace_members($1) wm on wm.user_id=f.assignee_user_id and wm.active
+ left join app_private.workspace_members($1) cm on cm.user_id=f.created_by
  where f.org_id=$1 and (c.id is null or not c.deletion_pending)`;
 
 export async function loadFollowUp(
@@ -71,6 +77,9 @@ export async function followUpsOf(
 
 // Database refusals the shared error mapper does not know.
 const SQL_REFUSALS: Record<string, number> = {
+  CONTACT_NOT_FOUND: 404,
+  FORBIDDEN: 403,
+  INVALID_TEXT: 422,
   BOOKING_CONFIRM_REQUIRED: 409,
   BOOKING_MISMATCH: 409,
   INVALID_ASSIGNEE: 422,
@@ -111,6 +120,18 @@ function parseCursor(raw: string | undefined, view: string) {
   } catch {
     throw new AppError("INVALID_CURSOR", 422);
   }
+}
+
+// The member's own switches, or the defaults (revision 0) when they never saved.
+async function loadSettings(tx: PoolClient, ctx: TenantContext): Promise<NotificationSettings> {
+  const r = (
+    await tx.query(
+      `select new_items,assigned,overdue,morning,weekly,revision from app.member_notification where org_id=$1 and user_id=$2`,
+      [ctx.orgId, ctx.identity.userId],
+    )
+  ).rows[0];
+  if (!r) return { newItems: true, assigned: true, overdue: true, morning: false, weekly: true, revision: 0 };
+  return { newItems: r.new_items, assigned: r.assigned, overdue: r.overdue, morning: r.morning, weekly: r.weekly, revision: r.revision };
 }
 
 export async function followUpRoute(
@@ -162,6 +183,56 @@ export async function followUpRoute(
       items: items.map(({ sort_at: _drop, ...rest }) => rest),
       next,
     } satisfies FollowUpPage;
+  }
+  if (path === "/follow-ups" && method === "POST") {
+    const v = followUpCreate.parse(body);
+    return command<FollowUp>(
+      tx,
+      ctx,
+      key,
+      "followUp.create",
+      v,
+      () =>
+        guarded(async () => {
+          const id = (
+            await tx.query("select app_private.follow_up_create($1,$2,$3,$4,$5) as id", [
+              v.text,
+              v.contactId,
+              v.dueAt,
+              v.assigneeUserId,
+              namespace(),
+            ])
+          ).rows[0].id as string;
+          await audit(tx, ctx, "follow_up.create", "follow_up", id);
+          return { ref: { id }, data: await loadFollowUp(tx, ctx, id) };
+        }),
+      (ref) => loadFollowUp(tx, ctx, String(ref.id)),
+    );
+  }
+  if (path === "/notification-settings" && method === "GET")
+    return loadSettings(tx, ctx);
+  if (path === "/notification-settings" && method === "PUT") {
+    const v = notificationSave.parse(body);
+    return command<NotificationSettings>(
+      tx,
+      ctx,
+      key,
+      "notifications.save",
+      v,
+      async () => {
+        const before = await loadSettings(tx, ctx);
+        if (before.revision !== v.expectedRevision) throw new AppError("CONFLICT", 409);
+        await tx.query(
+          `insert into app.member_notification(org_id,user_id,new_items,assigned,overdue,morning,weekly)values($1,$2,$3,$4,$5,$6,$7)
+           on conflict(org_id,user_id)do update set new_items=excluded.new_items,assigned=excluded.assigned,overdue=excluded.overdue,
+            morning=excluded.morning,weekly=excluded.weekly,revision=app.member_notification.revision+1,updated_at=now()`,
+          [ctx.orgId, ctx.identity.userId, v.newItems, v.assigned, v.overdue, v.morning, v.weekly],
+        );
+        await audit(tx, ctx, "notifications.save", "member", ctx.identity.userId);
+        return { ref: { id: ctx.identity.userId }, data: await loadSettings(tx, ctx) };
+      },
+      () => loadSettings(tx, ctx),
+    );
   }
   if (path === "/follow-ups/count" && method === "GET") {
     const r = (

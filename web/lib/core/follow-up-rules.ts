@@ -22,11 +22,13 @@ export const KIND_WORDS: Record<FollowUp["kind"], Pair> = {
   message: ["Message", "Mesej"],
   booking: ["Booking request", "Permintaan tempahan"],
   handoff: ["Wants staff", "Mahu kakitangan"],
+  task: ["Task", "Tugasan"],
 };
 
 export const SOURCE_WORDS: Record<FollowUp["source"], Pair> = {
   call: ["Call", "Panggilan"],
   whatsapp: ["WhatsApp", "WhatsApp"],
+  manual: ["Added by team", "Ditambah pasukan"],
 };
 
 // A booking item closed as dismissed was declined; every other closed item
@@ -94,7 +96,7 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
 // The line under the contact: what the customer said or asked for.
 export function itemText(item: Pick<FollowUp, "kind" | "details">): string | undefined {
   const d = item.details;
-  if (item.kind === "message") return str(d.text);
+  if (item.kind === "message" || item.kind === "task") return str(d.text);
   if (item.kind === "handoff") return str(d.reason);
   return str(d.title);
 }

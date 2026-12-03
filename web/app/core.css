@@ -3132,6 +3132,41 @@
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
+.follow-up-add-bar {
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+.follow-up-add {
+  margin-bottom: 16px;
+  padding: 16px;
+  border-top: 0;
+}
+.follow-up-add textarea {
+  width: 100%;
+}
+.notification-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.notification-switch input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.notification-switch span {
+  display: grid;
+  gap: 2px;
+}
+.notification-switch small {
+  color: var(--secondary);
+  font-size: 13px;
+}
 .follow-up-toast {
   position: fixed;
   z-index: 90;
@@ -3379,6 +3414,12 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.agent-hours-rules {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-inline-start: 18px;
+}
 
 /* Compare two agent versions (More, Past versions). */
 .agent-compare {
@@ -3464,4 +3505,77 @@
 }
 .agent-side .core-test-mode {
   flex-wrap: wrap;
+}
+
+/* What it knows: search, chips and the Add menu (2026-12-03) */
+.knowledge-bar {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.knowledge-search {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  min-width: 0;
+}
+.knowledge-chips {
+  grid-column: 1 / -1;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.knowledge-chips .agent-chip {
+  flex: none;
+}
+.knowledge-add {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+}
+.knowledge-add > .button {
+  min-height: 44px;
+}
+.knowledge-add-menu {
+  position: absolute;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  display: grid;
+  min-width: 240px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+.knowledge-add-menu button {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  line-height: 1.35;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.knowledge-add-menu button:hover,
+.knowledge-add-menu button:focus-visible {
+  background: var(--line);
+}
+.knowledge-waiting {
+  margin: 0 0 16px;
+  font-size: 14px;
 }

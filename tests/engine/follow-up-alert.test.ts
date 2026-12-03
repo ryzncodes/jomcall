@@ -69,3 +69,11 @@ test("the link names the item's workspace when the payload carries it", () => {
   assert.ok(mk({}).endsWith(`?item=${id}`));
   assert.throws(() => mk({ orgId: "not-a-uuid" }));
 });
+
+test("an agent booking needs its time and reads as fixed", () => {
+  const base = { operationId: "op", email: "a@example.test", reason: "agent_booked" as const, kind: "booking" as const, source: "call" as const, createdAt: "2026-11-22T02:42:00.000Z", followUpId: "f1" };
+  assert.throws(() => followUpAlertMail(parseFollowUpAlert(base), "https://app.example.test"), /BOOKING_TIME_MISSING/);
+  const m = followUpAlertMail(parseFollowUpAlert({ ...base, bookingStartAt: "2026-12-10T02:30:00.000Z" }), "https://app.example.test");
+  assert.equal(m.subject, "The agent booked an appointment / Ejen telah menempah temu janji");
+  assert.match(m.text, /^The agent booked an appointment from a phone call\.\nAppointment: .*, 10:30 \(Kuala Lumpur time\)\.\nOpen: https:\/\/app\.example\.test\/app\/follow-ups\?item=f1\n\nEjen telah menempah/);
+});

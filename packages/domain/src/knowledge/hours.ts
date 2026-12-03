@@ -14,11 +14,18 @@ export type FrozenHours = {
 
 // Every active branch's hours, main branch first. Closures before today
 // (Kuala Lumpur) are dropped; at most 60 are kept per branch, soonest first.
-// A branch with no saved schedule has weekdays null.
-export async function loadHours(tx: PoolClient, orgId: string): Promise<FrozenHours[]> {
+// A branch with no saved schedule has weekdays null. With `draft`, a branch's
+// draft weekly hours stand in for the live ones (agent page change list,
+// publish and draft tests); closed dates are always the live ones.
+export async function loadHours(
+  tx: PoolClient,
+  orgId: string,
+  opts: { draft?: boolean } = {},
+): Promise<FrozenHours[]> {
   const rows = (
     await tx.query(
-      `select l.id as "locationId",l.name,l.primary_location as main,s.weekdays,
+      `select l.id as "locationId",l.name,l.primary_location as main,
+        ${opts.draft ? "coalesce(s.draft_weekdays,s.weekdays)" : "s.weekdays"} as weekdays,
         coalesce((select jsonb_agg(c order by c->>'date')
           from (select c from jsonb_array_elements(s.closures) c
                 where c->>'date' >= (now() at time zone 'Asia/Kuala_Lumpur')::date::text

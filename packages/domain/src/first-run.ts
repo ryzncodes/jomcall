@@ -23,7 +23,7 @@ export async function firstRunRoute(
   };
   const flags = await one(
     `select
-       exists(select 1 from app.setup_session where org_id=$1 and state='applied') as setup_applied,
+       exists(select 1 from app.setup_session where org_id=$1 and kind='setup' and state='applied') as setup_applied,
        exists(select 1 from app.test_session where org_id=$1) as tested,
        (select e164 from app.phone_number where org_id=$1 and active order by created_at,id limit 1) as active_e164,
        coalesce((select state='open' from app.phone_number_request where org_id=$1 order by created_at desc,id limit 1),false) as request_open,
