@@ -116,7 +116,7 @@ const asBuffer = (b: Uint8Array) =>
   Buffer.isBuffer(b) ? b : Buffer.from(b.buffer, b.byteOffset, b.byteLength);
 
 const pathPattern =
-  /^\/agents\/([^/]+)\/setup\/uploads(?:\/(text)|\/([^/]+)(?:\/(finish)|\/chunks\/([^/]+))?)?$/;
+  /^\/agents\/([^/]+)\/(?:setup|import)\/uploads(?:\/(text)|\/([^/]+)(?:\/(finish)|\/chunks\/([^/]+))?)?$/;
 
 // Before a chunk body is read: a cheap check, in its own short transaction,
 // that the caller is an owner or admin and the upload exists here, is still
@@ -183,6 +183,8 @@ export async function setupUploadRoute(
   if (!op) return;
   manager(ctx);
   const agentId = uuid.parse(m[1]);
+  // The guided setup session or the agent page's import session.
+  const kind = path.split("/")[3] === "import" ? "import" : "setup";
   const uploadId = m[3] ? uuid.parse(m[3]) : null;
   const seq = m[5] !== undefined ? uploadSeq.parse(m[5]) : null;
 
@@ -201,14 +203,14 @@ export async function setupUploadRoute(
   const openSession = async () => {
     const s = (
       await tx.query(
-        "select id,revision from app.setup_session where org_id=$1 and agent_id=$2 and state='open' for update",
-        [ctx.orgId, agentId],
+        "select id,revision from app.setup_session where org_id=$1 and agent_id=$2 and kind=$3 and state='open' for update",
+        [ctx.orgId, agentId, kind],
       )
     ).rows[0] as { id: string; revision: number } | undefined;
     if (s) return s;
     const applied = await tx.query(
-      "select 1 from app.setup_session where org_id=$1 and agent_id=$2 and state='applied' limit 1",
-      [ctx.orgId, agentId],
+      "select 1 from app.setup_session where org_id=$1 and agent_id=$2 and kind=$3 and state='applied' limit 1",
+      [ctx.orgId, agentId, kind],
     );
     if (applied.rowCount) throw new AppError("CONFLICT", 409);
     throw new AppError("NOT_FOUND", 404);

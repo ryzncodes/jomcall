@@ -12,7 +12,7 @@ import {
   type SetupUpload,
 } from "../../../../packages/contracts/src/setup-upload";
 import { useWords } from "../state";
-import { useLanding, useSetup } from "./flow";
+import { useImporting, useLanding, useSetup } from "./flow";
 import {
   ACCEPT,
   noRoomText,
@@ -51,6 +51,7 @@ export function BringStage({
 }) {
   const w = useWords(),
     store = useSetup(),
+    importing = useImporting(),
     id = useId();
   const { uploads: manager, view, now, queuedSince } = store;
   const heading = useLanding<HTMLHeadingElement>("bring");
@@ -167,13 +168,20 @@ export function BringStage({
     <div className="setup-flow">
       <header className="setup-head">
         <h1 className="setup-title" ref={heading} tabIndex={-1}>
-          {w("Do you have a price list or menu?", "Ada senarai harga atau menu?")}
+          {importing
+            ? w("Add from a document", "Tambah daripada dokumen")
+            : w("Do you have a price list or menu?", "Ada senarai harga atau menu?")}
         </h1>
         <p className="setup-lead">
-          {w(
-            "Add a photo, PDF or CSV file, or paste text. JomCall reads it and fills in your prices and details for you to check. Or just answer the questions.",
-            "Tambah foto, PDF atau fail CSV, atau tampal teks. JomCall membacanya dan mengisi harga dan butiran untuk anda semak. Atau jawab soalan sahaja.",
-          )}
+          {importing
+            ? w(
+                "Add a photo, PDF or CSV file, or paste text. JomCall reads it and lists the prices and details it found for you to check. Nothing reaches your agent until you add it.",
+                "Tambah foto, PDF atau fail CSV, atau tampal teks. JomCall membacanya dan menyenaraikan harga dan butiran yang ditemui untuk anda semak. Tiada apa sampai kepada ejen anda sehingga anda menambahnya.",
+              )
+            : w(
+                "Add a photo, PDF or CSV file, or paste text. JomCall reads it and fills in your prices and details for you to check. Or just answer the questions.",
+                "Tambah foto, PDF atau fail CSV, atau tampal teks. JomCall membacanya dan mengisi harga dan butiran untuk anda semak. Atau jawab soalan sahaja.",
+              )}
         </p>
       </header>
       <div className="setup-body">
@@ -385,10 +393,15 @@ export function BringStage({
           </ul>
           {busy && (
             <p className="setup-hint">
-              {w(
-                "Reading carries on while you answer the questions.",
-                "Fail terus dibaca semasa anda menjawab soalan.",
-              )}
+              {importing
+                ? w(
+                    "Reading carries on if you go on to check.",
+                    "Fail terus dibaca jika anda teruskan untuk menyemak.",
+                  )
+                : w(
+                    "Reading carries on while you answer the questions.",
+                    "Fail terus dibaca semasa anda menjawab soalan.",
+                  )}
             </p>
           )}
         </section>
@@ -401,13 +414,17 @@ export function BringStage({
         >
           {w("Back", "Kembali")}
         </button>
-        <button type="button" className="button button-dark" onClick={onContinue}>
-          {rows.length
-            ? w("Continue", "Teruskan")
-            : fromReview
-              ? w("Back to your answers", "Kembali ke jawapan anda")
-              : w("Answer questions instead", "Jawab soalan sahaja")}
-        </button>
+        {importing && !rows.length && !fromReview ? null : (
+          <button type="button" className="button button-dark" onClick={onContinue}>
+            {rows.length
+              ? w("Continue", "Teruskan")
+              : fromReview
+                ? importing
+                  ? w("Back to the list", "Kembali ke senarai")
+                  : w("Back to your answers", "Kembali ke jawapan anda")
+                : w("Answer questions instead", "Jawab soalan sahaja")}
+          </button>
+        )}
       </div>
     </div>
   );

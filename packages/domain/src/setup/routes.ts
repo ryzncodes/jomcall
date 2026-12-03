@@ -3,6 +3,7 @@
 // applySetup writes the confirmed items in one transaction and never
 // publishes. Owners and admins only.
 import type { PoolClient } from "pg";
+import { z } from "zod";
 import {
   AppError,
   uuid,
@@ -143,9 +144,13 @@ export async function setupRoute(
   key: string,
 ) {
   const m = path.match(
-    /^\/agents\/([^/]+)\/setup(?:\/(answers|items)\/([^/]+)|\/(apply))?$/,
+    /^\/agents\/([^/]+)\/(?:setup|import)(?:\/(answers|items)\/([^/]+)|\/(apply))?$/,
   );
   if (!m) return;
+  // "import": the agent page's "Add from a document" session (its own kind,
+  // one open per agent): no interview, no packs merged at apply.
+  const kind: "setup" | "import" = path.split("/")[3] === "import" ? "import" : "setup";
+  if (kind === "import" && m[2] === "answers") return;
   const isApply = !!m[4];
   const isRoot = !m[2] && !isApply;
   const ok =
@@ -175,8 +180,8 @@ export async function setupRoute(
   const openSession = async (lock = false) =>
     (
       await tx.query(
-        `select * from app.setup_session where org_id=$1 and agent_id=$2 and state='open'${lock ? " for update" : ""}`,
-        [ctx.orgId, agentId],
+        `select * from app.setup_session where org_id=$1 and agent_id=$2 and kind=$3 and state='open'${lock ? " for update" : ""}`,
+        [ctx.orgId, agentId, kind],
       )
     ).rows[0] as
       | {
@@ -318,7 +323,7 @@ export async function setupRoute(
   const finished = async () =>
     !!(
       await tx.query(
-        `select 1 from (select state,updated_at from app.setup_session where org_id=$1 and agent_id=$2 order by created_at desc,id desc limit 1) s
+        `select 1 from (select state,updated_at from app.setup_session where org_id=$1 and agent_id=$2 and kind='setup' order by created_at desc,id desc limit 1) s
          join app.agent a on a.org_id=$1 and a.id=$2
          left join app.agent_version v on v.org_id=a.org_id and v.agent_id=a.id and v.id=a.published_version_id
          where s.state='applied' and (a.published_version_id is null or s.updated_at>v.created_at)`,
@@ -334,7 +339,7 @@ export async function setupRoute(
         questions: [],
         missing: [],
         conflicts: [],
-        finish: await finished(),
+        finish: kind === "setup" && (await finished()),
         uploads: [],
         reader: readerReady() ? "ready" : "off",
         rows: {
@@ -502,8 +507,8 @@ export async function setupRoute(
     if (!s) {
       // Applied in another tab: a conflict, so the screen reloads the view.
       const applied = await tx.query(
-        "select 1 from app.setup_session where org_id=$1 and agent_id=$2 and state='applied' limit 1",
-        [ctx.orgId, agentId],
+        "select 1 from app.setup_session where org_id=$1 and agent_id=$2 and kind=$3 and state='applied' limit 1",
+        [ctx.orgId, agentId, kind],
       );
       if (applied.rowCount) throw new AppError("CONFLICT", 409);
       throw new AppError("NOT_FOUND", 404);
@@ -519,6 +524,24 @@ export async function setupRoute(
     );
     if (!known.rowCount) throw new AppError("NOT_FOUND", 404);
     return view();
+  }
+
+  if (isRoot && kind === "import") {
+    // Open (or reuse) the import session. Its packs are the agent's own, so
+    // the reader fills the same facts the agent already uses and new prices
+    // land under the agent's main pack; nothing is frozen to ask.
+    z.object({}).strict().parse(body ?? {});
+    return command(tx, ctx, key, "setup.import_start", { agentId }, async () => {
+      const a = await agent();
+      if (!(await openSession(true))) {
+        const packs = (a.packs as string[]).filter((p) => packIds.includes(p) && p !== basePack);
+        await tx.query(
+          "insert into app.setup_session(org_id,agent_id,kind,main_pack,extra_packs,question_ids,created_by) values($1,$2,'import',$3,$4,'{}',$5)",
+          [ctx.orgId, agentId, packs[0] ?? basePack, packs.slice(1, 9), ctx.identity.userId],
+        );
+      }
+      return { ref: { id: agentId }, data: await view() };
+    }, view);
   }
 
   if (isRoot) {
@@ -677,8 +700,8 @@ export async function setupRoute(
         const session = await openSession(true);
         if (!session) {
           const done = await tx.query(
-            "select 1 from app.setup_session where org_id=$1 and agent_id=$2 and state='applied' limit 1",
-            [ctx.orgId, agentId],
+            "select 1 from app.setup_session where org_id=$1 and agent_id=$2 and kind=$3 and state='applied' limit 1",
+            [ctx.orgId, agentId, kind],
           );
           if (!done.rowCount) throw new AppError("NOT_FOUND", 404);
           return out({ agentRevision: a.revision, applied: 0, skipped: [] });
@@ -757,7 +780,9 @@ export async function setupRoute(
         // Packs merge: what the agent already has first, then the session's
         // main and extra packs that are new. The base pack stays active on
         // its own, so "Something else" (main pack = base pack) adds nothing.
-        const wanted = [session.main_pack, ...session.extra_packs].filter(
+        // An import session took the agent's packs at its start; merging
+        // them back could undo a pack switched off since.
+        const wanted = kind === "import" ? [] : [session.main_pack, ...session.extra_packs].filter(
           (p) => p !== basePack,
         );
         if (wanted.some((p) => !packIds.includes(p)))
