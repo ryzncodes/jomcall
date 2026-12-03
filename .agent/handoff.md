@@ -1,5 +1,32 @@
 # Handoff
 
+## 2026-12-03: staging release of the backlog wave (controller session)
+
+**What changed on hosted staging (production)**
+- Merged to `main`: #105, #106, #107, #108, #110, #111, #112, #113, #114, #115. No pull request is open.
+- Migrations applied with `npm run hosted:migrate` (owner typed the phrase each time): `20261203100000`, `100100`, `110000`, `120000`, `150000`, `160000`, `160100`, `170000`, `170100`. Staging records 61 migrations and 12 `jomcall_` roles.
+- Droplet: engine and agent rebuilt at `6347405`, healthy, agent `ready`, no errors in the logs after restart, no active calls at restart. Voice unchanged at `f7febfd`.
+- Owner did RUNBOOK step 22 items 2-4: Supabase TOTP on, owner added as the first operator, `JOMCALL_OPERATOR_ALLOW` set on Vercel staging.
+
+**Problems met and how they were handled**
+- #108's migration failed on staging (`permission denied for schema app_private`) because it changed function owners without the temporary `grant create on schema app_private`. It rolled back cleanly; the session added the grant and it applied on the second run. Hosted runs as a non-superuser; the local replay does not catch this.
+- Migration numbering: #113, #110, #114 and #112/#115 were renumbered (`150000`, `160000`, `160100`, `170000`, `170100`) so each lands above the newest applied one; `supabase db push` refuses out-of-order files.
+- GitHub Actions had a major outage (no runs from 17:07 to about 01:30 UTC). #111, #113, #110, #112 and #115 were merged on the owner's go-ahead with each session's local typecheck and `check:core`; CI on `main` passed afterwards for each. #114 had full PR CI.
+- SSH to the droplet timed out for a while (port 22 only; 443 answered) and then worked again; cause unknown.
+
+**Not verified**
+- First `/admin` sign-in with an authenticator code.
+- No person has used the new screens on staging (agent knowledge list, draft hours, contact fields and merge, callbacks, admin actions).
+- A callback workflow switched on: on staging this sends real WhatsApp templates to customers with recorded consent.
+- The agent-booking email and calendar booking on a real call; no real phone call this wave.
+- Local `check:core` has two known shared-database failures (`plans.test` `charge_due_plans`, `follow-up-alerts` payload) that were never re-run on a clean database.
+
+**Watch**
+- Supabase shows the organisation over its free-plan quota last cycle; projects are restricted from 01 Jan 2027 if it stays over. Owner to review usage or upgrade.
+
+**Next**
+- Owner: sign in to `/admin` and scan the QR code; place a test call to the staging line; read the 16 test summaries; legal text update.
+
 ## 2026-12-03: callback workflows, phase 1 (branch `claude/outbound-callbacks`, pull request #114, not merged; based on #110)
 
 Design: `docs/superpowers/specs/2026-12-03-outbound-design.md` section 7 (owner answers Q1-Q6 in section 6, builder calls marked B). One migration: `20261203160100_callback_workflows.sql` (after #110's `20261203160000`).

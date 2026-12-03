@@ -645,6 +645,8 @@ Branch `feat/billing-hardening` (pull request #98). Done on hosted staging on 20
 
 ## Step 22. Hosted admin (/admin), read only, [OWNER], applies a migration and switches on authenticator codes
 
+Done on hosted staging on 2026-12-03: migration `20261203170000` applied, TOTP switched on, the owner added as operator and `JOMCALL_OPERATOR_ALLOW` set (steps 1-4), then pull request #112 merged as `1c71ea3`. Step 6 (first sign-in with a code) was not confirmed that day.
+
 What it is: `/admin` on the hosted site for platform operators (design `docs/superpowers/specs/2026-12-03-hosted-admin-design.md`). It lists every workspace (plan, plan period, wallet balance and state, numbers, open number request, calls paused), the numbers and open number requests, refused calls by reason with masked caller numbers, billing health, platform usage per Kuala Lumpur day, and its own audit. It shows no call content. This first version changes nothing; assigning a number and pausing calls come in the next pull request. Anyone who is not an operator gets the ordinary 404.
 
 An operator needs all three: (1) a row in `app.platform_operator`, added with `npm run admin:operator` (never from the web); (2) their address in `JOMCALL_OPERATOR_ALLOW` on the web; (3) an authenticator-app code on every new sign-in (Supabase TOTP; owner decision 2026-12-02). A sign-in older than 12 hours must sign in again.
@@ -662,6 +664,8 @@ Losing the phone: remove the factor in the Supabase dashboard (Authentication, U
 
 ## Step 23. Hosted admin write actions (assign a number, pause calls), [OWNER], applies a migration
 
+Done on hosted staging on 2026-12-03: migration `20261203170100` applied, then pull request #115 merged as `32a2c22`. No server rebuild needed.
+
 Needs step 22 done first (its migration and pull request). Owner decision 2026-12-02 (design Q2): an operator can assign a bought number to a workspace and pause or resume a workspace's calls from the workspace's page on `/admin`. No wallet adjustment and no plan change.
 
 - **Assign a number** follows the same rules as `npm run phone:assign` (step 11): the plan must cover one more number, a number active on another workspace is refused, the number goes on the main branch and the published agent, and a switched-off row of the same number comes back on. It answers an open number request, so the engine emails the owners. The number must already be bought (phone-provision command) and on the LiveKit trunk; `/admin` does not call Twilio or LiveKit. `phone:assign` keeps working; a test runs both and expects the same rows.
@@ -674,6 +678,8 @@ Order: the migration goes on the database before the pull request is merged. No 
 2. **[OWNER]** Merge the pull request (Vercel deploys).
 
 ## Step A6. Gap ask retention and the catalogue score floor, [OWNER], applies a migration; then the agent is rebuilt
+
+Done on hosted staging on 2026-12-03: migration applied, pull request #107 merged as `31a2422`, agent rebuilt at `31a2422` (later rebuilt again at `6347405`).
 
 Migration `20261203100000_knowledge_retention.sql` (additive: two tables, three functions; `app_private.knowledge_lookup` is replaced with the same results at the default floor 0.3).
 
@@ -695,6 +701,8 @@ select * from app_private.catalogue_score_report(30);
 Lower the floor when many lookups score just under it and the item asked for was in the price list; raise it when lookups just over it returned the wrong item. A change applies to the next lookup on every channel; no rebuild.
 
 ## Step A7. Draft weekly hours, [OWNER], applies a migration before the merge
+
+Done on hosted staging on 2026-12-03: migration applied, pull request #111 merged as `09a7bb9`, engine and agent rebuilt at `6347405`.
 
 Pull request `feat/draft-schedules`. On the agent page weekly hours now wait for Publish; closed dates still go live at once.
 
