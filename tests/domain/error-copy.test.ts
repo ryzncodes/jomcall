@@ -40,6 +40,9 @@ const generic = new Set([
   "JSON_REQUIRED", "METHOD_NOT_ALLOWED", "OCTET_STREAM_REQUIRED", "TOOL_LIMIT",
   "UNKNOWN_FIELD", "UPLOAD_INCOMPLETE", "UPLOAD_LIMIT", "UPLOAD_RATE",
   "UPLOAD_SIZE_MISMATCH", "UPLOAD_STORE_FULL", "UPLOAD_TOO_LARGE",
+  // The hosted admin's authenticator codes: operators only, worded by the
+  // admin page itself in English (owner, 2026-12-03; web/components/admin).
+  "FACTOR_EXISTS", "FACTOR_FAILED", "INVALID_CODE", "NO_FACTOR",
 ]);
 
 test("every error code a person can meet has a sentence in both languages", () => {

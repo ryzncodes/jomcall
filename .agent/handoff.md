@@ -1,5 +1,29 @@
 # Handoff
 
+## 2026-12-03: hosted admin, read only (backlog H1, branch `feat/hosted-admin`)
+
+Design and owner answers Q1-Q4: `docs/superpowers/specs/2026-12-03-hosted-admin-design.md`. One migration: `20261203170000_platform_admin.sql`.
+
+**What changed**
+- `/admin` on hosted is a real operations page for platform operators: Overview, Workspaces (search, detail), Numbers, Signals, Usage, Audit. English only, labels in `web/components/admin/words.ts` (owner Q3).
+- An operator is a row in `app.platform_operator` (added with `npm run admin:operator`, which needs a confirmed account and is audited) AND an address in the web setting `JOMCALL_OPERATOR_ALLOW`. Anyone else, or an unset or malformed list, gets 404. The database also needs an authenticator-code session (`aal2`, owner Q1) and a sign-in under 12 hours old.
+- Every admin function is `app_private.admin_*`, owned by the nologin role `jomcall_platform`, which has column grants on summary tables only and none on call turns, proposals, summaries, messages or contacts. `app.platform_audit` is append-only; opening a workspace and revealing a caller number are audited.
+- Caller numbers are masked; "Show full number" reveals one per click by call id over POST, audited as `admin.signals.caller_unmasked` without the number (owner Q4).
+- RUNBOOK step 22 lists the owner steps.
+
+**Verified (2026-12-03, local database only)**
+- `npm run typecheck`, `npm run test:guards` 69 of 69, `npm run db:verify-migrations` (65 tables with row-level security), `npm run build:local`, `build:mock`, `build:hosted` pass.
+- `npm run check:core` 1511 of 1512: the one failure, `tests/db/follow-up-alerts.test.ts` "payload" (an extra `dueAt`), comes from another session's migration `20261203110000` applied to the shared local database, not from this branch.
+- Browser, local app on port 4192 with a made-up operator: signed out shows the not-found body; an `aal1` operator sees "Set up an authenticator app"; with `aal2` forced in SQL every tab loads at 390 px and desktop, light and dark; reveal and hide of a seeded made-up caller; the server log does not contain the number; one audit row with empty metadata.
+
+**Not verified**
+- The real authenticator-app setup and code entry: TOTP is off in the running shared local Supabase (config changed in `supabase/config.toml`, stack not restarted), so enrol answered 503 there.
+- Nothing on hosted staging; no person has used it.
+
+**Next**
+- Owner, in this order: apply the migration with `npm run hosted:migrate`; switch on TOTP in the Supabase dashboard; `npm run admin:operator -- add <email> --target staging`; set `JOMCALL_OPERATOR_ALLOW` in Vercel staging; merge; enrol on `/admin`. No droplet rebuild.
+- H2 (second pull request): assign a bought number and pause or resume a workspace's calls (owner Q2).
+
 ## 2026-12-03: follow-up extras (branch `claude/follow-ups-outbound-ba97ba`, pull request #110, not merged)
 
 Design: `docs/superpowers/specs/2026-12-03-follow-up-extras-design.md` (decisions E1-E6 are the builder's calls, for the owner to read). One migration: `20261203160000_follow_up_extras.sql`. Outbound design (item 4, owner's answers recorded, nothing built yet): `docs/superpowers/specs/2026-12-03-outbound-design.md`.

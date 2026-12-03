@@ -380,6 +380,40 @@ export function operatorEmail(env: Env = process.env): string | null {
   return value;
 }
 
+// --- Platform operators ------------------------------------------------------
+//
+// The web's half of the operator check for /admin (the database's half is
+// app.platform_operator, see 20261203170000_platform_admin.sql). Local and
+// hosted modes only. A comma-separated list of exact email addresses,
+// compared in lower case. Unset or empty means nobody is an operator; a set
+// value with any malformed entry throws OPERATOR_ALLOW_INVALID, so a typo
+// closes /admin instead of opening it. Never a domain entry.
+
+export function operatorAllow(env: Env = process.env): Set<string> | null {
+  if (parseMode(env.JOMCALL_MODE) === "mock") return null;
+  const raw = env.JOMCALL_OPERATOR_ALLOW?.trim() ?? "";
+  if (!raw) return null;
+  const allow = new Set<string>();
+  for (const part of raw.split(",")) {
+    const entry = part.trim().toLowerCase();
+    const at = entry.indexOf("@");
+    if (
+      at < 1 ||
+      at !== entry.lastIndexOf("@") ||
+      !LOCAL_PART.test(entry.slice(0, at)) ||
+      !DOMAIN.test(entry.slice(at + 1))
+    )
+      throw Error("OPERATOR_ALLOW_INVALID: JOMCALL_OPERATOR_ALLOW");
+    allow.add(entry);
+  }
+  return allow;
+}
+
+export function operatorAllowed(allow: Set<string> | null, email: string): boolean {
+  if (!allow || !/^[\x21-\x7e]+$/.test(email)) return false;
+  return allow.has(email.toLowerCase());
+}
+
 // --- Turnstile ---------------------------------------------------------------
 //
 // Off unless both keys are set, and never on outside hosted mode. One key
