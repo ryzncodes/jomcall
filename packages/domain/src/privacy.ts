@@ -179,6 +179,18 @@ export async function privacyRoute(
           [ctx.orgId, c.id],
         )
       ).rows,
+      // Callback workflow runs for this contact (outbound design, section 7):
+      // which workflow, why it started, how it ended, and each step's outcome.
+      workflowRuns: (
+        await tx.query(
+          `select w.name as workflow,r.trigger,r.state,r.stop_reason,r.started_at,r.finished_at,
+            coalesce((select jsonb_agg(jsonb_build_object('kind',s.kind,'outcome',s.outcome,'reason',s.reason,'at',s.created_at)order by s.step_index)
+              from app.workflow_step s where s.org_id=r.org_id and s.run_id=r.id),'[]'::jsonb) as steps
+           from app.workflow_run r join app.workflow w on w.org_id=r.org_id and w.id=r.workflow_id
+           where r.org_id=$1 and r.contact_id=$2 order by r.started_at,r.id`,
+          [ctx.orgId, c.id],
+        )
+      ).rows,
       // Real phone calls with what the caller said, what the agent answered
       // and what it left for staff. Columns are named because the web role
       // cannot read the billing columns of app.call. Left out: the agent

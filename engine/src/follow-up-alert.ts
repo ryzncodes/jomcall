@@ -10,7 +10,7 @@ const alert = z.object({
   email: z.string().min(1),
   reason: z.enum(["new", "assigned", "overdue", "agent_booked"]),
   kind: z.enum(["booking", "message", "handoff", "task"]),
-  source: z.enum(["call", "whatsapp", "manual"]),
+  source: z.enum(["call", "whatsapp", "manual", "workflow"]),
   createdAt: z.string().min(1),
   followUpId: z.string().min(1),
   // The item's workspace, so the link opens it there for a member of two.
@@ -29,7 +29,7 @@ const ACTION: Record<Exclude<FollowUpAlert["kind"], "task">, { en: string; ms: s
   booking: { en: "recorded a booking request", ms: "merekodkan permintaan tempahan" },
   handoff: { en: "asked for a staff member", ms: "meminta kakitangan" },
 };
-const FROM: Record<Exclude<FollowUpAlert["source"], "manual">, { en: string; ms: string }> = {
+const FROM: Record<Exclude<FollowUpAlert["source"], "manual" | "workflow">, { en: string; ms: string }> = {
   call: { en: "from a phone call", ms: "daripada panggilan telefon" },
   whatsapp: { en: "on WhatsApp", ms: "di WhatsApp" },
 };
@@ -46,6 +46,11 @@ function when(createdAt: string, lang: "en" | "ms") {
 // person, not the agent (follow-up extras design, E1).
 function opening(a: FollowUpAlert, lang: "en" | "ms") {
   const at = when(a.createdAt, lang);
+  // A task from a callback workflow (outbound design, section 7).
+  if (a.source === "workflow")
+    return lang === "en"
+      ? `A callback workflow added a follow-up at ${at}.`
+      : `Aliran panggilan balik menambah satu susulan pada ${at}.`;
   if (a.source === "manual" || a.kind === "task")
     return lang === "en"
       ? `A team member added a follow-up at ${at}.`

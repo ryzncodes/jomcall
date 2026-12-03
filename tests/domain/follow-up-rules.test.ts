@@ -135,7 +135,7 @@ test("refusal words: the brief's sentences, or the shared copy", () => {
 });
 
 test("the sidebar shows one follow-up entry per mode, and polls the count each minute", () => {
-  assert.deepEqual(followUpNavHidden("local"), ["outbound"]);
+  assert.deepEqual(followUpNavHidden("local"), []);
   assert.deepEqual(followUpNavHidden("mock"), ["follow-ups"]);
   assert.equal(FOLLOW_UP_COUNT_POLL_MS, 60_000);
 });

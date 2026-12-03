@@ -65,7 +65,7 @@ export type NotificationSettings = z.infer<typeof notificationSwitches> & {
 export type FollowUp = {
   id: string;
   kind: "booking" | "message" | "handoff" | "task";
-  source: "call" | "whatsapp" | "manual";
+  source: "call" | "whatsapp" | "manual" | "workflow";
   details: Record<string, unknown>;
   state: "open" | "done" | "dismissed";
   revision: number;
@@ -82,6 +82,8 @@ export type FollowUp = {
   contact: { id: string; name: string; phone: string | null } | null;
   call_id: string | null;
   conversation_id: string | null;
+  // A callback workflow task's caller number, for a caller with no contact.
+  caller: string | null;
 };
 export type FollowUpPage = { items: FollowUp[]; next: string | null };
 export type FollowUpCount = { open: number; mine: number };

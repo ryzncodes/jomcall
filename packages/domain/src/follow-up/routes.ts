@@ -30,7 +30,7 @@ const PAGE = 50;
 // confirmed and for the item's own contact (cancelFollowUpBooking's rule).
 const SELECT = `select f.id,f.kind,f.source,f.details,f.state,f.revision,f.created_at,f.due_at,f.closed_at,f.closed_by,
   f.booking_id,case when b.status='confirmed' and b.contact_id=f.contact_id then b.start_at end as booking_start_at,
-  f.call_id,f.conversation_id,
+  f.call_id,f.conversation_id,wr.caller_e164 as caller,
   case when wm.user_id is not null then jsonb_build_object('userId',wm.user_id,'name',wm.email) end as assignee,
   case when cm.user_id is not null then jsonb_build_object('userId',cm.user_id,'name',cm.email) end as created_by,
   case when c.id is not null then jsonb_build_object('id',c.id,'name',c.name,'phone',c.phone_e164) end as contact
@@ -39,6 +39,7 @@ const SELECT = `select f.id,f.kind,f.source,f.details,f.state,f.revision,f.creat
  left join app.booking b on b.org_id=f.org_id and b.id=f.booking_id
  left join app_private.workspace_members($1) wm on wm.user_id=f.assignee_user_id and wm.active
  left join app_private.workspace_members($1) cm on cm.user_id=f.created_by
+ left join app.workflow_run wr on wr.org_id=f.org_id and wr.id=f.workflow_run_id
  where f.org_id=$1 and (c.id is null or not c.deletion_pending)`;
 
 export async function loadFollowUp(

@@ -39,6 +39,12 @@ const FollowUpsScreen =
   process.env.NEXT_PUBLIC_JOMCALL_MODE === "hosted"
     ? dynamic(() => import("./follow-ups").then((m) => m.LocalFollowUps))
     : null;
+// The callback workflows, likewise local and hosted only.
+const CallbacksScreen =
+  process.env.NEXT_PUBLIC_JOMCALL_MODE === "local" ||
+  process.env.NEXT_PUBLIC_JOMCALL_MODE === "hosted"
+    ? dynamic(() => import("./callbacks").then((m) => m.LocalCallbacks))
+    : null;
 export function LocalApp({ screen }: { screen: string }) {
   return screen === "link" ? (
     <OpenLink />
@@ -293,6 +299,10 @@ function LocalWorkspace({ screen }: { screen: string }) {
               ) : screen === "follow-ups" ? (
                 FollowUpsScreen ? (
                   <FollowUpsScreen />
+                ) : null
+              ) : screen === "outbound" ? (
+                CallbacksScreen ? (
+                  <CallbacksScreen />
                 ) : null
               ) : screen === "bookings" ? (
                 <LocalBookings />

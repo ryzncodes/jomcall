@@ -5,13 +5,20 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 
 // /admin is the real hosted admin for operators (tests/hosting/platform-admin.test.ts).
-for (const page of ["docs", "self-host", "app/outbound", "app/integrations"]) {
+for (const page of ["docs", "self-host", "app/integrations"]) {
   test(`/${page} is not found on the hosted site`, () => {
     const src = readFileSync(`web/app/${page}/page.tsx`, "utf8");
     assert.match(src, /import \{ notFound \} from "next\/navigation";/);
     assert.match(src, /if \(mode\(\) === "hosted"\) notFound\(\);/);
   });
 }
+
+// /app/outbound shows the callback workflows to real workspaces (outbound
+// design, section 7), so the hosted site serves it.
+test("/app/outbound is served on the hosted site", () => {
+  const src = readFileSync("web/app/app/outbound/page.tsx", "utf8");
+  assert.doesNotMatch(src, /notFound\(\)/);
+});
 
 // A wrong link must land on a JomCall page in both languages with a way
 // home, not the framework's default black page.

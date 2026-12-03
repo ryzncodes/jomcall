@@ -350,7 +350,7 @@ function ItemCard({
           : say(SOURCE_WORDS.manual)
       : null;
   const source =
-    f.source === "call" && f.call_id
+    (f.source === "call" || f.source === "workflow") && f.call_id
       ? { href: `/app/calls?call=${f.call_id}`, label: w("View call", "Lihat panggilan") }
       : f.conversation_id
         ? { href: `/app/inbox?conversation=${f.conversation_id}`, label: w("Open chat", "Buka sembang") }
@@ -377,10 +377,10 @@ function ItemCard({
       </p>
       {(f.source !== "manual" || f.contact) && <p className="follow-up-contact">
         <span dir="auto">{f.contact?.name?.trim() || w("Unknown caller", "Pemanggil tidak dikenali")}</span>
-        {f.contact?.phone && <span>{localNumber(f.contact.phone)}</span>}
+        {(f.contact?.phone ?? f.caller) && <span>{localNumber((f.contact?.phone ?? f.caller)!)}</span>}
         {/* A call or manual item gets a tel: link; a WhatsApp item opens its chat. */}
-        {f.source !== "whatsapp" && f.contact?.phone && (
-          <a className="follow-up-link" href={`tel:${f.contact.phone}`}>
+        {f.source !== "whatsapp" && (f.contact?.phone ?? f.caller) && (
+          <a className="follow-up-link" href={`tel:${f.contact?.phone ?? f.caller}`}>
             {w("Call", "Telefon")}
           </a>
         )}

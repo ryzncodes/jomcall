@@ -28,6 +28,15 @@ import {
   type FollowUpCount,
 } from "./follow-up.ts";
 import {
+  workflowCreate,
+  workflowSave,
+  workflowPublish,
+  workflowEnable,
+  workflowRead,
+  type WorkflowList,
+  type WorkflowDetail,
+} from "./workflow.ts";
+import {
   bookingInput,
   bookingRevision,
   bookingReschedule,
@@ -426,6 +435,12 @@ export const commands = {
   ),
   followUps: route("GET", "/follow-ups", followUpList, out<FollowUpPage>()),
   createFollowUp: route("POST", "/follow-ups", followUpCreate, out<FollowUp>()),
+  workflows: route("GET", "/workflows", empty, out<WorkflowList>()),
+  workflow: route("GET", "/workflows/:id", workflowRead, out<WorkflowDetail>()),
+  createWorkflow: route("POST", "/workflows", workflowCreate, out<WorkflowDetail>()),
+  saveWorkflow: route("PUT", "/workflows/:id", workflowSave, out<WorkflowDetail>()),
+  publishWorkflow: route("POST", "/workflows/:id/publish", workflowPublish, out<WorkflowDetail>()),
+  enableWorkflow: route("POST", "/workflows/:id/enabled", workflowEnable, out<WorkflowDetail>()),
   notificationSettings: route(
     "GET",
     "/notification-settings",
