@@ -39,6 +39,10 @@ const dbErrors: Record<string, number> = {
   NOT_FOUND: 404,
   INVALID_RANGE: 422,
   INVALID_SEARCH: 422,
+  INVALID_NUMBER: 422,
+  INVALID_LABEL: 422,
+  INVALID_REASON: 422,
+  INVALID_INPUT: 422,
 };
 
 export async function adminAccess(request: Request): Promise<Access> {
@@ -201,6 +205,34 @@ export async function dispatchAdmin(request: Request): Promise<Response> {
       );
       response.headers.set("Cache-Control", "no-store");
       return response;
+    }
+
+    // Write actions (owner, Q2). Each is one database call that checks the
+    // operator again and writes both audits; a refusal comes back as data.
+    const write = /^\/tenants\/([^/]+)\/(number|calls)$/.exec(path);
+    if (write && method === "POST") {
+      const org = uuid.parse(write[1]);
+      const body = await readBody(request, 2048);
+      if (write[2] === "number") {
+        const value = z
+          .object({ e164: z.string().max(20), label: z.string().max(200) })
+          .strict()
+          .parse(body);
+        return respond(
+          await read(identity, (tx) =>
+            one(tx, "select app_private.admin_assign_number($1,$2,$3) v", [org, value.e164, value.label]),
+          ),
+        );
+      }
+      const value = z
+        .object({ paused: z.boolean(), reason: z.string().max(400).optional() })
+        .strict()
+        .parse(body);
+      return respond(
+        await read(identity, (tx) =>
+          one(tx, "select app_private.admin_set_calls_paused($1,$2,$3) v", [org, value.paused, value.reason ?? ""]),
+        ),
+      );
     }
 
     if (method !== "GET") throw new AppError("METHOD_NOT_ALLOWED", 405);
