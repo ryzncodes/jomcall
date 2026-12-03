@@ -1,4 +1,4 @@
-import { guardFutureBookings } from "./booking/guards.ts";
+import { countAffectedBookings, guardFutureBookings } from "./booking/guards.ts";
 import { z } from "zod";
 import type { PoolClient } from "pg";
 import {
@@ -26,6 +26,10 @@ const locationFields = {
 // The one schedule write: lock the location, check the revision when one is
 // given, refuse if future bookings would be affected, upsert, audit. Closures
 // default to the saved ones, so a caller that only sets hours keeps them.
+// A live write drops any draft week. A draft write (the agent page) keeps the
+// weekly hours as a draft until Publish (null when equal to live) and puts
+// closures live at once; it returns how many bookings the draft week would
+// leave outside hours, as a warning.
 export async function writeSchedule(
   tx: PoolClient,
   ctx: TenantContext,
@@ -34,9 +38,10 @@ export async function writeSchedule(
     timezone: string;
     weekdays: unknown[];
     closures?: unknown[];
+    target?: "live" | "draft";
   },
   expectedRevision: number | null,
-) {
+): Promise<{ draftAffected?: number }> {
   const locked = await tx.query(
     "select id from app.location where org_id=$1 and id=$2 and archived_at is null for update",
     [ctx.orgId, locationId],
@@ -44,29 +49,110 @@ export async function writeSchedule(
   if (!locked.rowCount) throw new AppError("NOT_FOUND", 404);
   const prior = (
     await tx.query(
-      "select revision,closures from app.location_schedule where org_id=$1 and location_id=$2",
+      "select revision,weekdays,closures from app.location_schedule where org_id=$1 and location_id=$2",
       [ctx.orgId, locationId],
     )
-  ).rows[0] ?? { revision: 0, closures: [] };
+  ).rows[0] ?? { revision: 0, weekdays: null, closures: [] };
   if (expectedRevision !== null && prior.revision !== expectedRevision)
     throw new AppError("CONFLICT", 409);
   const closures = v.closures ?? prior.closures;
+  if (v.target !== "draft") {
+    await guardFutureBookings(tx, ctx, locationId, undefined, {
+      timezone: v.timezone,
+      weekdays: v.weekdays,
+      closures,
+    } as Parameters<typeof guardFutureBookings>[4]);
+    await tx.query(
+      "insert into app.location_schedule(org_id,location_id,timezone,weekdays,closures)values($1,$2,$3,$4,$5)on conflict(org_id,location_id)do update set timezone=excluded.timezone,weekdays=excluded.weekdays,closures=excluded.closures,draft_weekdays=null,revision=app.location_schedule.revision+1",
+      [
+        ctx.orgId,
+        locationId,
+        v.timezone,
+        JSON.stringify(v.weekdays),
+        JSON.stringify(closures),
+      ],
+    );
+    await audit(tx, ctx, "schedule.updated", "location", locationId);
+    return {};
+  }
+  // A branch with no saved schedule has no live week: every day closed.
+  const live = prior.weekdays ?? [[], [], [], [], [], [], []];
+  // Closures go live now, so they are checked against the live week for real.
   await guardFutureBookings(tx, ctx, locationId, undefined, {
     timezone: v.timezone,
-    weekdays: v.weekdays,
+    weekdays: live,
     closures,
   } as Parameters<typeof guardFutureBookings>[4]);
+  const same = JSON.stringify(normalWeek(v.weekdays)) === JSON.stringify(normalWeek(live));
   await tx.query(
-    "insert into app.location_schedule(org_id,location_id,timezone,weekdays,closures)values($1,$2,$3,$4,$5)on conflict(org_id,location_id)do update set timezone=excluded.timezone,weekdays=excluded.weekdays,closures=excluded.closures,revision=app.location_schedule.revision+1",
+    "insert into app.location_schedule(org_id,location_id,timezone,weekdays,closures,draft_weekdays)values($1,$2,$3,$4,$5,$6)on conflict(org_id,location_id)do update set timezone=excluded.timezone,closures=excluded.closures,draft_weekdays=excluded.draft_weekdays,revision=app.location_schedule.revision+1",
     [
       ctx.orgId,
       locationId,
       v.timezone,
-      JSON.stringify(v.weekdays),
+      JSON.stringify(live),
       JSON.stringify(closures),
+      same ? null : JSON.stringify(v.weekdays),
     ],
   );
-  await audit(tx, ctx, "schedule.updated", "location", locationId);
+  await audit(tx, ctx, "schedule.draft_updated", "location", locationId);
+  return {
+    draftAffected: same
+      ? 0
+      : await countAffectedBookings(tx, ctx, locationId, undefined, {
+          timezone: v.timezone,
+          weekdays: v.weekdays,
+          closures,
+        } as Parameters<typeof countAffectedBookings>[4]),
+  };
+}
+
+// jsonb answers objects with keys in its own order; compare weeks by value.
+const normalWeek = (w: unknown) =>
+  (w as { start: string; end: string }[][]).map((d) => d.map((b) => [b.start, b.end]));
+
+// Publish: every branch with a draft week is checked against confirmed
+// future bookings (with its live closures) and, if none is in the way, the
+// draft becomes live. Locations are locked in id order after the agent row,
+// as no path locks them the other way round.
+export async function publishDraftHours(tx: PoolClient, ctx: TenantContext) {
+  const rows = (
+    await tx.query(
+      `select l.id,s.timezone,s.draft_weekdays,s.closures from app.location l
+       join app.location_schedule s on s.org_id=l.org_id and s.location_id=l.id
+       where l.org_id=$1 and l.archived_at is null and s.draft_weekdays is not null
+       order by l.id for update of l`,
+      [ctx.orgId],
+    )
+  ).rows;
+  let affected = 0;
+  for (const r of rows)
+    affected += await countAffectedBookings(tx, ctx, r.id, undefined, {
+      timezone: r.timezone,
+      weekdays: r.draft_weekdays,
+      closures: r.closures,
+    });
+  if (affected) throw new AppError("BOOKINGS_AFFECTED", 409, affected);
+  for (const r of rows) {
+    await tx.query(
+      "update app.location_schedule set weekdays=draft_weekdays,draft_weekdays=null,revision=revision+1 where org_id=$1 and location_id=$2",
+      [ctx.orgId, r.id],
+    );
+    await audit(tx, ctx, "schedule.published", "location", r.id);
+  }
+}
+
+// Managers see the draft week (when one waits for Publish) as `weekdays`,
+// with the live week beside it; staff see the live week only.
+function shownSchedule(row: Record<string, unknown>, manages: boolean) {
+  const { draft_weekdays: draft, ...rest } = row;
+  if (!manages) return rest;
+  return {
+    ...rest,
+    weekdays: draft ?? rest.weekdays,
+    liveWeekdays: rest.weekdays,
+    pending: draft != null,
+  };
 }
 
 export async function workspaceRoute(
@@ -101,18 +187,22 @@ export async function workspaceRoute(
   const schedule = async () => {
     await load();
     return (
-      (
-        await tx.query(
-          "select * from app.location_schedule where org_id=$1 and location_id=$2",
-          [ctx.orgId, id],
-        )
-      ).rows[0] ?? {
-        location_id: id,
-        timezone: "Asia/Kuala_Lumpur",
-        weekdays: [[], [], [], [], [], [], []],
-        closures: [],
-        revision: 0,
-      }
+      shownSchedule(
+        (
+          await tx.query(
+            "select * from app.location_schedule where org_id=$1 and location_id=$2",
+            [ctx.orgId, id],
+          )
+        ).rows[0] ?? {
+          location_id: id,
+          timezone: "Asia/Kuala_Lumpur",
+          weekdays: [[], [], [], [], [], [], []],
+          closures: [],
+          draft_weekdays: null,
+          revision: 0,
+        },
+        ctx.role === "owner" || ctx.role === "admin",
+      )
     );
   };
   if (method === "GET" && action === "schedule") return schedule();
@@ -126,8 +216,8 @@ export async function workspaceRoute(
       "saveSchedule",
       { id, ...v },
       async () => {
-        await writeSchedule(tx, ctx, id!, v, v.expectedRevision);
-        return { ref: { id }, data: await schedule() };
+        const result = await writeSchedule(tx, ctx, id!, v, v.expectedRevision);
+        return { ref: { id }, data: { ...(await schedule()), ...result } };
       },
       schedule,
     );

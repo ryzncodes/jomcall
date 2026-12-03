@@ -93,6 +93,23 @@ Design: `docs/superpowers/specs/2026-12-03-bookings-from-calls-design.md` (owner
 **Next (owner)**
 - Re-run both paid 48-case gates. Then, in one sitting: apply the migration to staging before the merge, merge, rebuild the agent (engine unchanged; web deploys on merge).
 
+## 2026-12-03: draft weekly hours (branch `feat/draft-schedules`, not merged)
+
+Design with the owner's answer: `docs/superpowers/specs/2026-12-03-draft-schedules-design.md` section 7. Migration `20261203100100_draft_weekly_hours.sql` (applied to the shared local database with psql, no `schema_migrations` row). Hosted steps: RUNBOOK Step A7.
+
+**What changed**
+- `app.location_schedule.draft_weekdays`. The agent page saves weekly hours there (`saveSchedule` with `target: "draft"`); closed dates go live at once (owner, 2026-12-03). Live saves (guided setup, older callers) clear the draft.
+- Publish checks each draft week against confirmed future bookings (refuses `BOOKINGS_AFFECTED` with the count), copies it live, audits `schedule.published`, then freezes the same hours. Change list and draft tests read the draft week; bookings, calls and WhatsApp keep the live week.
+- New branches take no bookings until Publish (owner, 2026-12-03).
+- Hours screen: the two rules in plain words (EN, BM), "Not live until you publish", a warning count, "Publish to open bookings at this branch" for a branch with no live hours. Staff read the live week only.
+
+**Verified (2026-12-03, local database)**
+- `tests/api/draft-schedules.test.ts` 4 of 4; agents, agent-changes, hours-bookings-count and setup-apply tests pass. Full checks and browser: see the pull request.
+
+**Not verified**
+- A closed date stops bookings at once but the agent says it only after the next Publish (owner's rule; stated on screen).
+- A draft test session states the draft week, but its booking tool checks the live week.
+
 ## 2026-12-03: rules by business type (branch `feat/business-type-rules`, not merged)
 
 Design and build note: `docs/superpowers/specs/2026-12-03-business-type-rules-design.md`. No migration.
@@ -1276,3 +1293,21 @@ Branch `claude/agent-builder-r2-4ad5e5`, pull request open, not merged. No migra
 - Knowledge editors' "Saved" line in an always-present live region (`LiveSaved`). The rest of item 3 was already done by #100.
 
 Verified: typecheck, guards 69/69, `db:verify-migrations` (63 RLS tables), three builds; `check:core` 1501/1502, the one failure is `tests/db/follow-up-alerts.test.ts` "payload", caused by a sibling session's migration `20261203110000` applied to the shared local database (adds `dueAt`), not by this branch. Browser (Playwright, local app on 4211, made-up workspace "Salun Contoh Ujian R2", owner `builder-r2-owner@example.test`): side panel at 1440 px, a test started right after typing froze the new greeting (checked in the database); compare v1 to v2 and v1 to draft at 390 px in English, and Bahasa Melayu with dark theme. Not verified: screen reader; staff view of More (route refuses staff, API test only); side panel in dark theme.
+
+## 2026-12-03: gap ask retention and a tunable catalogue score floor
+
+Branch `feat/knowledge-retention`, pull request open, not merged. Migration `20261203100000_knowledge_retention.sql` (applied to the shared local database with psql, no `schema_migrations` row; NOT on hosted).
+
+- `app.knowledge_setting` (one row: floor 0.3, asks kept 180 days, scores 90 days), `app.catalogue_lookup_stat` (org, time, best score, floor, rows returned; no text), `app_private.knowledge_lookup` reads the floor and records the score, `app_private.knowledge_retention()` called hourly by the agent runner, `app_private.catalogue_score_report(days)` for the operator.
+- Owner steps: RUNBOOK step A6 (migration before merge, then agent rebuild).
+- Verified: `tests/db/knowledge-retention.test.ts` 3/3, plus core-tools-channels and knowledge-core API tests; full checks in the PR body. Not verified: the hourly sweep on a running agent; how the floor should move (needs real traffic).
+
+## 2026-12-03: "What it knows" as one list, adding from a document (backlog A item 1)
+
+Branch `feat/what-it-knows`, pull request open, not merged. Migration `20261203150000_setup_import_kind.sql` (applied to the shared local database only; hosted needs the owner's yes, and it goes on before the web deploys).
+
+- `#knowledge` is one searchable view grouped by type: search box, chips (All, Facts, Prices, Rules, Notes), one Add menu (a fact, a rule, prices as rows, and "From a photo, PDF or pasted text" only while `JOMCALL_SETUP_READER=anthropic`). Notes (old knowledge items) are editable, not addable.
+- Adding from a document runs the setup reader's bring and review stages on an import session (`setup_session.kind='import'`, routes `/agents/:id/import…`, `startImport`), apart from guided setup's session. Apply never merges packs; first-run and setup's finish page count setup sessions only. Limits and 7-day file deletion unchanged and shared.
+- Design and build note: `docs/superpowers/specs/2026-12-03-what-it-knows-design.md` §6-7.
+
+Verified: typecheck; guards 69/69 (after keeping the guarded Anthropic notice unchanged); `db:verify-migrations` (63 RLS tables); `build:local`, `build:mock`, `build:hosted`; `check:core` 1507/1509 (the two failures: `follow-up-alerts` "payload", from a sibling migration in the shared database, and `plans.test.ts` "charge_due_plans: one organization failing…", which counts every `org_plan` row in the shared database and also fails on main + #107, which has no billing changes); `tests/api/import-session.test.ts` 3/3 (facts and prices applied, staff 403, other tenant 404) and the setup suites 139/139. Browser (Playwright, local app with the reader flag on in the web only, no agent process, nothing uploaded): list, chips, Add menu at 390 px in English; bring stage; review of SQL-seeded fake rows and apply in Bahasa Melayu with dark theme; Prices chip with search after apply; Add a fact opening a focused form. Not verified: a real upload or read (no reader call made); screen reader; desktop width; the "Not now" path in a browser. The current `main` web was checked against the new index: nothing infers on `setup_session_one_open`.

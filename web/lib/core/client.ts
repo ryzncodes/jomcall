@@ -53,8 +53,21 @@ export class HttpCoreClient implements CoreClient {
   // The last CSRF token fetched, for a keepalive send during page unload,
   // where an extra round trip would not finish.
   private lastCsrf: string | undefined;
-  constructor(private options: { fetch?: typeof fetch; orgId?: string }) {
+  // `sessionKind: "import"` sends every setup command to the agent's import
+  // session (`/agents/:id/import…`, the agent page's "Add from a document")
+  // instead of guided setup's session. Same commands, same shapes.
+  constructor(
+    private options: {
+      fetch?: typeof fetch;
+      orgId?: string;
+      sessionKind?: "setup" | "import";
+    },
+  ) {
     this.fetcher = (options.fetch ?? fetch).bind(undefined);
+  }
+  // A client like this one for the agent's import session.
+  forImport(): HttpCoreClient {
+    return new HttpCoreClient({ ...this.options, sessionKind: "import" });
   }
   async csrf(signal?: AbortSignal) {
     const r = await this.fetcher("/api/auth/csrf", {
@@ -107,11 +120,13 @@ export class HttpCoreClient implements CoreClient {
   private route<K extends Command>(command: K, input: Input<K>) {
     const def = commands[command],
       value = { ...def.input.parse(input) } as Record<string, unknown>;
-    const path = def.path.replace(/:([a-zA-Z]+)/g, (_, field: string) => {
+    let path = def.path.replace(/:([a-zA-Z]+)/g, (_, field: string) => {
       const v = String(value[field]);
       delete value[field];
       return encodeURIComponent(v);
     });
+    if (this.options.sessionKind === "import")
+      path = path.replace(/^(\/agents\/[^/]+)\/setup(?=\/|$)/, "$1/import");
     return { def, path, value };
   }
   private orgHeader(): Record<string, string> {

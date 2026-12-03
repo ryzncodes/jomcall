@@ -88,7 +88,8 @@ export function Hours({ editable, refreshChanges, store: given }: Props) {
       send: (body, revision, key) =>
         client.execute(
           "saveSchedule",
-          { id: branch, expectedRevision: revision, ...body },
+          // Weekly hours wait for Publish; closed dates go live at once.
+          { id: branch, expectedRevision: revision, ...body, target: "draft" },
           key,
         ) as Promise<ScheduleData>,
       read: () =>
@@ -213,12 +214,21 @@ export function Hours({ editable, refreshChanges, store: given }: Props) {
             })()}
           </p>
           <HoursWeek key={id} sync={sync} branch={id} />
-          <p className="core-hint">
-            {w(
-              "The agent says these hours on calls and WhatsApp after you publish. Bookings follow them straight away.",
-              "Ejen menyebut waktu ini dalam panggilan dan WhatsApp selepas anda terbitkan. Tempahan mengikutnya serta-merta.",
-            )}
-          </p>
+          <DraftNotice data={sync.state().server} />
+          <ul className="core-hint agent-hours-rules">
+            <li>
+              {w(
+                "Weekly hours change for bookings, calls and WhatsApp when you publish.",
+                "Waktu mingguan berubah untuk tempahan, panggilan dan WhatsApp apabila anda terbitkan.",
+              )}
+            </li>
+            <li>
+              {w(
+                "Closed dates stop bookings as soon as you save them. The agent mentions them on calls and WhatsApp after you publish.",
+                "Tarikh tutup menghentikan tempahan sebaik sahaja anda simpan. Ejen menyebutnya dalam panggilan dan WhatsApp selepas anda terbitkan.",
+              )}
+            </li>
+          </ul>
           <p className="core-hint">
             {w(
               "Change a branch's name, address or state in ",
@@ -229,6 +239,33 @@ export function Hours({ editable, refreshChanges, store: given }: Props) {
         </>
       )}
     </section>
+  );
+}
+
+// A saved draft week: not live until Publish, how many confirmed bookings it
+// would leave outside hours, and for a branch with no live hours yet, that
+// it takes no bookings until then.
+function DraftNotice({ data }: { data: ScheduleData }) {
+  const w = useWords();
+  if (!data.pending) return null;
+  const noLiveHours = !!data.liveWeekdays?.every((d) => d.length === 0);
+  const n = data.draftAffected ?? 0;
+  return (
+    <div aria-live="polite">
+      <p className="agent-notice">
+        {noLiveHours
+          ? w("Publish to open bookings at this branch.", "Terbitkan untuk membuka tempahan di cawangan ini.")
+          : w("New weekly hours saved. Not live until you publish.", "Waktu mingguan baharu disimpan. Belum aktif sehingga anda terbitkan.")}
+      </p>
+      {n > 0 && (
+        <p role="alert" className="storage-warning">
+          {w(
+            `${n} confirmed ${n === 1 ? "booking falls" : "bookings fall"} outside these hours. Move or cancel ${n === 1 ? "it" : "them"} in Bookings before you publish.`,
+            `${n} tempahan yang disahkan berada di luar waktu ini. Alihkan atau batalkan dalam Tempahan sebelum anda terbitkan.`,
+          )}
+        </p>
+      )}
+    </div>
   );
 }
 

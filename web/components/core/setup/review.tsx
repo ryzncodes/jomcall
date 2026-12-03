@@ -25,6 +25,7 @@ import {
   packOf,
   useAutosave,
   useLanding,
+  useImporting,
   useSetup,
   SaveMark,
   SetupNotice,
@@ -135,6 +136,7 @@ export function Review({
   onBring,
   onDismiss,
   onApplied,
+  onLeave,
 }: {
   packs: PackInfo[];
   dismissed: string[];
@@ -145,12 +147,16 @@ export function Review({
   // Opens the "bring a document" stage; absent when reading is off.
   onBring?: () => void;
   onDismiss: (id: string) => void;
-  onApplied: () => void;
+  // Gets the agent's revision after the apply.
+  onApplied: (agentRevision: number) => void;
+  // Import mode only: back to the agent page's list.
+  onLeave?: () => void;
 }) {
   const { client, refresh } = useCore(),
     w = useWords(),
     { locale } = useExperience(),
-    store = useSetup();
+    store = useSetup(),
+    importing = useImporting();
   const { view } = store;
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -211,9 +217,12 @@ export function Review({
       next.delete(id);
       return next;
     });
-  const missing = view.missing.filter(
-    (m) => !dismissed.includes(`missing:${m.pack}:${m.key}`),
-  );
+  // An import asks no questions, so nothing is "still missing" there.
+  const missing = importing
+    ? []
+    : view.missing.filter(
+        (m) => !dismissed.includes(`missing:${m.pack}:${m.key}`),
+      );
   // What the button will do, live: the planner re-plans price rows with
   // every "Use new" the owner picked.
   // Files still being sent from this browser count as not in yet; facts
@@ -227,6 +236,9 @@ export function Review({
   // button keeps its old words.
   const showPrices = liveRows(view.items).length > 0 || view.uploads.length > 0;
   const locked = busy || bulkRunning;
+  const buttonText = importing
+    ? importButtonText(summary.counts, w)
+    : applyButtonText(summary.counts, w, showPrices);
 
   // One polite line announces what changed: a file read, a row confirmed or
   // removed, a choice made.
@@ -318,14 +330,14 @@ export function Review({
         return;
       }
       setAsked(null);
-      await client.execute("applySetup", {
+      const result = await client.execute("applySetup", {
         id: store.agentId,
         expectedRevision: sent,
         // Only "Use new" replaces; anything left as it is stays current.
         replace: now.replace,
       });
       refresh();
-      onApplied();
+      onApplied(result.agentRevision);
     } catch (e) {
       if (
         e instanceof CoreError &&
@@ -414,13 +426,20 @@ export function Review({
     <div className="setup-flow">
       <header className="setup-head">
         <h1 className="setup-title" ref={heading} tabIndex={-1}>
-          {w("Here is what I understood", "Ini yang saya faham")}
+          {importing
+            ? w("Check what was read", "Semak apa yang dibaca")
+            : w("Here is what I understood", "Ini yang saya faham")}
         </h1>
         <p className="setup-lead">
-          {w(
-            "Fix anything that is wrong. Answers are saved when you confirm below. Callers hear them after you publish; opening hours apply to bookings straight away.",
-            "Betulkan apa-apa yang salah. Jawapan disimpan apabila anda sahkan di bawah. Pemanggil mendengarnya selepas anda terbitkan; waktu operasi terus digunakan untuk tempahan.",
-          )}
+          {importing
+            ? w(
+                "Fix anything that is wrong, then add it to your agent. Callers hear it after you publish.",
+                "Betulkan apa-apa yang salah, kemudian tambahkan kepada ejen anda. Pemanggil mendengarnya selepas anda terbitkan.",
+              )
+            : w(
+                "Fix anything that is wrong. Answers are saved when you confirm below. Callers hear them after you publish; opening hours apply to bookings straight away.",
+                "Betulkan apa-apa yang salah. Jawapan disimpan apabila anda sahkan di bawah. Pemanggil mendengarnya selepas anda terbitkan; waktu operasi terus digunakan untuk tempahan.",
+              )}
         </p>
         {onBring && (
           <button type="button" className="setup-link" onClick={onBring}>
@@ -484,6 +503,7 @@ export function Review({
             }}
           />
         )}
+        {(!importing || links) && (
         <LinksCard
           item={links}
           choice={(next) =>
@@ -491,6 +511,7 @@ export function Review({
           }
           onConfirm={() => (links ? setItemState(links.id, "confirmed") : Promise.resolve(false))}
         />
+        )}
         {facts.length > 0 && (
           <section className="setup-section" aria-labelledby="setup-facts">
             <h2 id="setup-facts">{w("Your answers", "Jawapan anda")}</h2>
@@ -645,7 +666,7 @@ export function Review({
                 disabled={locked || blocked}
                 onClick={() => settled(guard, () => void apply(true))}
               >
-                {applyButtonText(summary.counts, w, showPrices)}
+                {buttonText}
               </button>
               <button
                 type="button"
@@ -668,8 +689,18 @@ export function Review({
           >
             {busy
               ? w("Updating your draft…", "Mengemas kini draf…")
-              : applyButtonText(summary.counts, w, showPrices)}
+              : buttonText}
           </button>
+          {onLeave && (
+            <button
+              type="button"
+              className="button secondary-button"
+              disabled={busy}
+              onClick={onLeave}
+            >
+              {w("Not now", "Bukan sekarang")}
+            </button>
+          )}
           {leftOut && <p className="setup-hint setup-nav-note">{leftOut}</p>}
         </div>
         <p className="setup-hint">
@@ -2333,4 +2364,22 @@ function PriceRow({
       )}
     </li>
   );
+}
+
+// Import mode: the button adds to the agent; there is no call to try here.
+function importButtonText(
+  c: { prices: number; answers: number },
+  w: Words,
+): string {
+  const what = [
+    c.prices
+      ? w(c.prices === 1 ? "1 price" : `${c.prices} prices`, `${c.prices} harga`)
+      : "",
+    c.answers
+      ? w(c.answers === 1 ? "1 detail" : `${c.answers} details`, `${c.answers} butiran`)
+      : "",
+  ].filter(Boolean);
+  return what.length
+    ? w(`Add ${what.join(" and ")} to your agent`, `Tambah ${what.join(" dan ")} kepada ejen`)
+    : w("Close", "Tutup");
 }

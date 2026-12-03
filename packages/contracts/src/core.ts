@@ -299,8 +299,18 @@ export type Audit = {
 };
 export type Schedule = Omit<
   z.infer<typeof scheduleInput>,
-  "expectedRevision"
-> & { revision: number };
+  "expectedRevision" | "target"
+> & {
+  revision: number;
+  // Owners and admins: `weekdays` is the draft week when one is waiting for
+  // Publish (`pending`), and `liveWeekdays` is what bookings use now. Staff
+  // get the live week only, without these fields.
+  pending?: boolean;
+  liveWeekdays?: z.infer<typeof scheduleInput>["weekdays"];
+  // After a draft save: confirmed future bookings the draft week would leave
+  // outside opening hours (Publish refuses while any remain).
+  draftAffected?: number;
+};
 const empty = z.object({}).strict(),
   id = z.object({ id: uuid }).strict(),
   revision = { expectedRevision: z.number().int().positive() },
@@ -725,6 +735,12 @@ export const commands = {
     out<KnowledgeCore>(),
   ),
   setup: route("GET", "/agents/:id/setup", id, out<Setup>()),
+  // The agent page's "Add from a document" (2026-12-03): an import session,
+  // apart from guided setup's. Every setup command below also answers under
+  // `/agents/:id/import…` for that session (the web client rewrites the path),
+  // except answers; apply never merges packs there. Starting one returns the
+  // open import session when there is one.
+  startImport: route("POST", "/agents/:id/import", id, out<Setup>()),
   startSetup: route(
     "POST",
     "/agents/:id/setup",
