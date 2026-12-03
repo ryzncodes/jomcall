@@ -11,12 +11,15 @@ import re
 
 LANGUAGES = ("ms", "en", "manglish", "zh")
 
-# Neutral acknowledgements: two words at most.
+# Neutral acknowledgements: two words at most. Only "one moment" lines: an
+# agreement word ("Baik.", "Okay.") doubled the answer's own opening word on the
+# owner's test call (2026-12-03), e.g. "Baik." then "Baik, saya akan catat...".
+# Every line here was already in the prewarmed cache.
 NEUTRAL: dict[str, list[str]] = {
-    "ms": ["Baik.", "Sekejap ya.", "Okey."],
-    "en": ["One moment.", "Sure.", "Okay."],
-    "manglish": ["Okay lah.", "Wait ah.", "Sure sure."],
-    "zh": ["好的。", "稍等。", "嗯，好。"],
+    "ms": ["Sekejap ya."],
+    "en": ["One moment."],
+    "manglish": ["Wait ah."],
+    "zh": ["稍等。"],
 }
 
 # Action fillers. "{detail}" lines are used only when a detail is given.

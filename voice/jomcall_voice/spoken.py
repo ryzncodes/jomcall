@@ -114,13 +114,35 @@ def _amount(whole: str, cents: str | None, words) -> str | None:
     return f"{words(ringgit)} ringgit"
 
 
+# Written formatting the brain sometimes sends on the spoken path (owner test call,
+# 2026-12-03: "\n- *Landing page*: dari RM1,500. - *Website penuh*: ...").
+_LIST_MARK = re.compile(r"(?:^|(?<=\n)|(?<=[.:;!?]) )[ \t]*(?:[-*\u2022]|\d{1,2}[.)])[ \t]+")
+_HEADING = re.compile(r"(?m)^[ \t]*#{1,6}[ \t]+")
+_EMPHASIS = re.compile(r"[*`]+|(?<![\w])_+|_+(?![\w])")
+_SPACE = re.compile(r"[ \t]*\n+[ \t]*|[ \t]{2,}")
+
+
+def plain(text: str) -> str:
+    """Drop list markers, headings and emphasis marks; join lines with a space.
+
+    Words, numbers and punctuation are kept. A hyphen inside a sentence ("1-2
+    hari", "e-mel") is not a list marker and stays.
+    """
+    text = _HEADING.sub("", text)
+    text = _LIST_MARK.sub(" ", text)
+    text = _EMPHASIS.sub("", text)
+    return _SPACE.sub(" ", text).strip()
+
+
 def for_speech(text: str, lang: str | None) -> str:
     """The text to send to text-to-speech for this call language.
 
-    Ringgit amounts ("RM25", "RM 1,200.50", "25 ringgit") become words: Malay
-    words for a Malay call, English words for English and Manglish. Mandarin
-    and anything unrecognised is left unchanged.
+    Written formatting (list markers, headings, emphasis) is removed first, in
+    every language. Ringgit amounts ("RM25", "RM 1,200.50", "25 ringgit") become
+    words: Malay words for a Malay call, English words for English and Manglish.
+    Mandarin and anything unrecognised keeps its numbers as written.
     """
+    text = plain(text)
     if lang == "ms":
         words = malay_number
     elif lang in ("en", "manglish"):

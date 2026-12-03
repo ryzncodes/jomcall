@@ -257,7 +257,7 @@ class Call(TurnMixin):
             return
 
         async def clip() -> AsyncIterator[bytes]:
-            if turn is not None and kind and "fillerKind" not in turn.stages:
+            if turn is not None and kind and kind != "trouble" and "fillerKind" not in turn.stages:
                 turn.stages["fillerKind"] = kind
                 turn.stages["fillerAtMs"] = self._wall_ms()
             yield audio
@@ -276,8 +276,9 @@ class Call(TurnMixin):
                     self._filler_play = None
 
     def _cut_filler(self) -> None:
-        """Stop a playing filler so the answer starts now. An action filler is always
-        cut; a neutral one that is nearly over is left to finish."""
+        """Stop a playing filler so the answer starts now. An action filler and the
+        trouble line are always cut; a neutral one that is nearly over is left to
+        finish."""
         if self._filler_play is None:
             return
         task, kind, started, seconds = self._filler_play

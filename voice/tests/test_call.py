@@ -19,6 +19,8 @@ DISCLOSURE = "This call is answered by an AI assistant and may be recorded."
 OPENING = GREETING + " " + DISCLOSURE
 BASE_MS = 1_700_000_000_000.0
 NEUTRAL_AT = config.NEUTRAL_ACK_MS - config.EARS_LAG_MS  # ms after the transcript arrives
+TROUBLE_AT = config.TROUBLE_MS - config.EARS_LAG_MS
+TOOL = {"type": "tool", "name": "check_availability"}
 
 
 async def settle():
@@ -280,11 +282,11 @@ async def test_a_fast_event_is_spoken_and_no_filler_plays(make):
     await rig.finish()
 
 
-async def test_no_sentence_by_800ms_plays_one_neutral_then_the_answer(make):
-    rig = await make([(0, STARTED), (1200, sentence("Okay.")), (0, DONE)])
+async def test_no_sentence_by_the_neutral_deadline_plays_one_neutral_then_the_answer(make):
+    rig = await make([(0, STARTED), (NEUTRAL_AT + 400, sentence("Okay.")), (0, DONE)])
     rig.ears.say()
     await settle()
-    # 800 ms after the estimated end of speech = 200 ms after the transcript arrives
+    # NEUTRAL_ACK_MS after the estimated end of speech = NEUTRAL_AT after the transcript arrives
     await rig.clock.advance(NEUTRAL_AT - 10)
     assert rig.voice.cached_calls == []
     await rig.clock.advance(20)
@@ -320,11 +322,11 @@ async def test_an_unknown_tool_name_falls_back_to_the_neutral_line(make):
     await rig.finish()
 
 
-async def test_no_sentence_by_4000ms_plays_the_trouble_line_once(make):
-    rig = await make([(0, STARTED), (6000, sentence("Maaf lambat.")), (0, DONE)])
+async def test_no_sentence_by_the_trouble_deadline_plays_the_trouble_line_once(make):
+    rig = await make([(0, STARTED), (TROUBLE_AT + 2000, sentence("Maaf lambat.")), (0, DONE)])
     rig.ears.say()
     await settle()
-    await rig.clock.advance(4100)
+    await rig.clock.advance(TROUBLE_AT + 100)
     trouble = [c for c in rig.voice.cached_calls if c == fillers.TROUBLE["en"]]
     assert len(trouble) == 1
     await rig.clock.advance(1500)
@@ -488,10 +490,10 @@ async def test_three_sentences_make_exactly_two_voice_requests(make):
 
 
 async def test_language_of_the_transcript_picks_the_filler_language(make):
-    rig = await make([(0, STARTED), (1000, sentence("Ok.")), (0, DONE)])
+    rig = await make([(0, STARTED), (NEUTRAL_AT + 500, sentence("Ok.")), (0, DONE)])
     rig.ears.say("boleh saya tempah esok")
     await settle()
-    await rig.clock.advance(900)
+    await rig.clock.advance(NEUTRAL_AT + 100)
     assert rig.voice.cached_calls[0] in fillers.NEUTRAL["ms"]
     await rig.finish()
 
@@ -519,28 +521,30 @@ async def test_at_300_seconds_the_call_says_goodbye_and_ends(make):
 
 async def test_a_tool_event_after_the_neutral_still_gets_its_action_filler(make):
     rig = await make(
-        [(0, STARTED), (1500, {"type": "tool", "name": "check_availability"}), (10_000, sentence("Ada.")), (0, DONE)]
+        [(0, STARTED), (NEUTRAL_AT + 600, {"type": "tool", "name": "check_availability"}),
+         (20_000, sentence("Ada.")), (0, DONE)]
     )
+    tool_at = NEUTRAL_AT + 600
     rig.ears.say()
     await settle()
-    await rig.clock.advance(900)
+    await rig.clock.advance(NEUTRAL_AT + 100)
     assert len(rig.voice.cached_calls) == 1 and rig.voice.cached_calls[0] in fillers.NEUTRAL["en"]
-    await rig.clock.advance(700)  # t = 1600
+    await rig.clock.advance(600)  # just after the tool event
     assert rig.voice.cached_calls[1] in fillers.LINES["check_availability"]["en"]
-    # the trouble clock restarted at the tool event (1500): nothing at 4000 ...
-    await rig.clock.advance(2500)  # t = 4100
+    # the trouble clock restarted at the tool event: nothing at the first deadline ...
+    await rig.clock.advance(TROUBLE_AT - NEUTRAL_AT - 600)  # t = TROUBLE_AT + 100
     assert fillers.TROUBLE["en"] not in rig.voice.cached_calls
-    # ... and once, 4000 ms after it
-    await rig.clock.advance(1500)  # t = 5600
+    # ... and once, TROUBLE_MS after it
+    await rig.clock.advance(tool_at + config.TROUBLE_MS - TROUBLE_AT)
     assert rig.voice.cached_calls.count(fillers.TROUBLE["en"]) == 1
 
 
 async def test_the_trouble_line_never_plays_once_the_answer_has_started(make):
-    rig = await make([(0, STARTED), (4100, sentence("Akhirnya.")), (0, DONE)])
-    rig.sink.hold = True  # the neutral filler holds the speaker past 4000 ms
+    rig = await make([(0, STARTED), (TROUBLE_AT + 100, sentence("Akhirnya.")), (0, DONE)])
+    rig.sink.hold = True  # the neutral filler holds the speaker past the trouble deadline
     rig.ears.say()
     await settle()
-    await rig.clock.advance(4200)
+    await rig.clock.advance(TROUBLE_AT + 200)
     rig.sink.release()
     await settle()
     assert "C:" + fillers.TROUBLE["en"] not in rig.spoken
@@ -548,11 +552,11 @@ async def test_the_trouble_line_never_plays_once_the_answer_has_started(make):
 
 
 async def test_an_uncached_fixed_line_is_skipped_and_counted_never_synthesized(make):
-    rig = await make([(0, STARTED), (1200, sentence("Ok.")), (0, DONE)])
+    rig = await make([(0, STARTED), (NEUTRAL_AT + 400, sentence("Ok.")), (0, DONE)])
     rig.voice.uncached.update(fillers.NEUTRAL["en"])
     rig.ears.say()
     await settle()
-    await rig.clock.advance(2000)
+    await rig.clock.advance(NEUTRAL_AT + 1200)
     assert rig.voice.requests == [OPENING, "Ok."]
     assert rig.call.fixed_lines_skipped == 1
     assert rig.call.turns[0]["voiceRequests"] == 1
@@ -600,14 +604,15 @@ async def test_a_plain_turn_logs_its_stage_times_with_exact_fields(make):
 
 
 async def test_the_first_filler_is_stamped_and_never_counted_as_the_answer(make):
-    rig = await make([(0, STARTED), (1200, sentence("Ok.")), (0, DONE)])
+    answer_at = NEUTRAL_AT + 1200  # after the neutral line has finished
+    rig = await make([(0, STARTED), (answer_at, sentence("Ok.")), (0, DONE)])
     rig.ears.say()
     await settle()
-    await rig.clock.advance(2000)
+    await rig.clock.advance(answer_at + 800)
     row = rig.stages[0]
     assert row["fillerKind"] == "neutral"
     assert row["fillerAtMs"] == BASE_MS + NEUTRAL_AT
-    assert row["firstFrameAtMs"] == BASE_MS + 1200 and row["ttsRequestAtMs"] == BASE_MS + 1200
+    assert row["firstFrameAtMs"] == BASE_MS + answer_at and row["ttsRequestAtMs"] == BASE_MS + answer_at
 
 
 async def test_an_action_filler_is_stamped_as_action(make):
@@ -711,7 +716,7 @@ async def test_a_neutral_filler_with_little_left_finishes_first(make):
 
 async def test_a_neutral_filler_with_a_lot_left_is_cut(make):
     rig = await make([(0, STARTED), (NEUTRAL_AT + 300, sentence("Ada.")), (0, DONE)])
-    rig.voice.clip_seconds = 1.0  # 700 ms still to go when the answer is ready
+    rig.voice.clip_seconds = 2.0  # 1,700 ms still to go when the answer is ready
     rig.ears.say()
     await settle()
     await rig.clock.advance(NEUTRAL_AT + 400)
@@ -721,13 +726,16 @@ async def test_a_neutral_filler_with_a_lot_left_is_cut(make):
     _no_overlap(rig.sink.events)
 
 
-async def test_the_trouble_line_is_not_cut_by_an_answer(make):
-    rig = await make([(0, STARTED), (config.TROUBLE_MS - config.EARS_LAG_MS + 300, sentence("Ada.")), (0, DONE)])
+async def test_the_trouble_line_is_cut_by_an_answer(make):
+    # The caller must not hear "please try again" and then the answer.
+    rig = await make([(0, STARTED), (TROUBLE_AT + 300, sentence("Ada.")), (0, DONE)])
     rig.voice.clip_seconds = 1.0
     rig.ears.say()
     await settle()
-    await rig.clock.advance(config.TROUBLE_MS + 3000)
-    assert not any(w == "cancelled" for w, _, _ in rig.sink.events)
+    await rig.clock.advance(TROUBLE_AT + 3000)
+    assert any(w == "cancelled" for w, _, _ in rig.sink.events)
+    start = [t for w, l, t in rig.sink.events if w == "start" and l == "S:Ada."][0]
+    assert abs(start - (TROUBLE_AT + 300) / 1000) < 1e-6
     _no_overlap(rig.sink.events)
     assert rig.sink.played[-1] == "S:Ada."
 
@@ -804,11 +812,15 @@ async def test_three_pieces_in_quick_succession_all_join(make):
 # --- the real event order: an interim always comes before the second transcript ---
 
 async def test_a_split_utterance_joins_while_a_filler_is_playing(make):
-    rig = await make([(0, STARTED), (10_000, DONE)], [(0, STARTED), (50, sentence("Ok.")), (0, DONE)])
+    # Only an action filler can start inside the join window (the neutral one
+    # waits NEUTRAL_AT, longer than MERGE_WINDOW_MS).
+    rig = await make(
+        [(0, STARTED), (50, TOOL), (10_000, DONE)], [(0, STARTED), (50, sentence("Ok.")), (0, DONE)]
+    )
     rig.voice.clip_seconds = 1.0
     rig.ears.say("first")
     await settle()
-    await rig.clock.advance(NEUTRAL_AT + 100)  # the neutral filler is playing
+    await rig.clock.advance(150)  # the action filler is playing
     assert any(w == "start" and l.startswith("C:") for w, l, _ in rig.sink.events)
     rig.ears.interim()
     await settle()
@@ -868,13 +880,14 @@ async def test_after_an_answer_frame_the_interim_is_a_barge_in_and_two_turns(mak
 
 async def test_three_fragments_with_interims_and_a_filler_join_and_reach_the_brain_once(make):
     rig = await make(
-        [(0, STARTED), (10_000, DONE)], [(0, STARTED), (10_000, DONE)], [(0, sentence("Ok.")), (0, DONE)]
+        [(0, STARTED), (50, TOOL), (10_000, DONE)], [(0, STARTED), (50, TOOL), (10_000, DONE)],
+        [(0, sentence("Ok.")), (0, DONE)],
     )
     rig.voice.clip_seconds = 1.0
     for piece in ("one", "two", "three"):
         rig.ears.say(piece)
         await settle()
-        await rig.clock.advance(NEUTRAL_AT + 100)
+        await rig.clock.advance(150)
         if piece != "three":
             rig.ears.interim()
             await settle()

@@ -174,7 +174,12 @@ class TurnMixin:
             return
         turn.trouble_done = True
         line = fillers.TROUBLE[self._lang]
-        self._spawn(self._say_fixed(line, unless=lambda: turn.sentence_seen, turn=turn), turn)
+        # kind "trouble": an answer that arrives while it plays cuts it, so the caller
+        # never hears "try again" followed by the answer.
+        self._spawn(
+            self._say_fixed(line, unless=lambda: turn.sentence_seen, turn=turn, kind="trouble"),
+            turn,
+        )
 
     async def _timers(self, turn: _Turn) -> None:
         # Deadlines count from the estimated end of speech (`mark`), not from arrival.

@@ -26,6 +26,8 @@ def test_choose_returns_a_malay_line_for_the_action():
 @pytest.mark.parametrize("language", LANGUAGES)
 @pytest.mark.parametrize("action", ACTIONS + [None])
 def test_never_repeats_the_last_line(action, language):
+    if action is None and len(fillers.NEUTRAL[language]) == 1:
+        pytest.skip("one neutral line per language since 2026-12-03")
     for _ in range(40):
         first = fillers.choose(action, language, None, None)
         second = fillers.choose(action, language, first, None)
@@ -51,7 +53,7 @@ def test_lines_without_detail_never_carry_a_placeholder():
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_neutral_lines_are_at_most_two_words(language):
     lines = fillers.NEUTRAL[language]
-    assert len(lines) >= 3
+    assert lines
     for line in lines:
         assert len(line.split()) <= 2 or (language == "zh" and len(line) <= 4)
 

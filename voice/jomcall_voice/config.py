@@ -12,10 +12,17 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 # --- Race-the-clock timing (milliseconds unless the name says otherwise) ---
-NEUTRAL_ACK_MS = 800  # no sentence yet: say a one-or-two-word acknowledgement
-TROUBLE_MS = 4_000  # still no sentence: say the trouble line, once
+# Owner test call 2026-12-03: at 800 ms a filler played before almost every answer
+# (first sentences arrived 1.7-4.2 s after end of speech, most near 2.2 s) and
+# clashed with answers that open with "Baik" or "Terima kasih". 2,500 ms keeps it
+# for the long waits only.
+NEUTRAL_ACK_MS = 2_500  # no sentence yet: say a short "one moment"
+# 4,000 ms fired on a 4.2 s price answer in the same call, so the caller heard
+# "please try again" just before the answer. The line is now also cut when an
+# answer arrives (call.py `_cut_filler`).
+TROUBLE_MS = 6_000  # still no sentence: say the trouble line, once
 CALL_CAP_S = 300  # hard cap on one call
-NEUTRAL_FINISH_MS = 250  # a neutral filler with less than this left is not cut by an answer
+NEUTRAL_FINISH_MS = 1_000  # a neutral filler with less than this left is not cut by an answer
 MAX_VOICE_REQUESTS_PER_TURN = 2  # first sentence alone, the rest in one request
 
 # End of speech reaches the worker about 0.9 s after the caller stops (median 0.92 s,
